@@ -219,12 +219,12 @@ def main():
     args = parser.parse_args()
     receipt = {"ok": False, "stage": "standard Windows logon", "cold_activations": 0}
     try:
-        info = os_query("""
+        info = os_query(r"""
 $id=[Security.Principal.WindowsIdentity]::GetCurrent();$p=Get-Process -Id $PID;
 @{sid=$id.User.Value; name=$id.Name; admin=([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);
   adminGroup=(@($id.Groups | ForEach-Object {$_.Value}) -contains 'S-1-5-32-544');
   profile=[Environment]::ExpandEnvironmentVariables((Get-ItemPropertyValue -LiteralPath ("Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\"+$id.User.Value) -Name ProfileImagePath));
-  local=[Environment]::GetFolderPath('LocalApplicationData','Create');
+  local=[Environment]::GetFolderPath('LocalApplicationData','DoNotVerify');
   interactive=[Environment]::UserInteractive; session=$p.SessionId;
   explorer=[bool](@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object {$_.SessionId -eq $p.SessionId}).Count)}
 """)
