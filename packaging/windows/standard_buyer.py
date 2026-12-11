@@ -223,7 +223,8 @@ def main():
 $id=[Security.Principal.WindowsIdentity]::GetCurrent();$p=Get-Process -Id $PID;
 @{sid=$id.User.Value; name=$id.Name; admin=([Security.Principal.WindowsPrincipal]::new($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator);
   adminGroup=(@($id.Groups | ForEach-Object {$_.Value}) -contains 'S-1-5-32-544');
-  profile=[Environment]::GetFolderPath('UserProfile');local=[Environment]::GetFolderPath('LocalApplicationData');
+  profile=[Environment]::ExpandEnvironmentVariables((Get-ItemPropertyValue -LiteralPath ("Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\"+$id.User.Value) -Name ProfileImagePath));
+  local=[Environment]::GetFolderPath('LocalApplicationData','Create');
   interactive=[Environment]::UserInteractive; session=$p.SessionId;
   explorer=[bool](@(Get-Process explorer -ErrorAction SilentlyContinue | Where-Object {$_.SessionId -eq $p.SessionId}).Count)}
 """)
@@ -240,22 +241,25 @@ $id=[Security.Principal.WindowsIdentity]::GetCurrent();$p=Get-Process -Id $PID;
         ):
             raise CheckError("Expected a newly created ordinary Windows user.")
         profile = Path(info["profile"])
+        if not profile.is_absolute() or not profile.is_dir():
+            raise CheckError("Windows did not provision the standard user's profile.")
+        # A non-interactive secondary logon can inherit its parent's environment.
+        # Derive the new test session from its own SID's Windows profile record.
         local = Path(info["local"])
-        if (
-            not local.is_absolute()
-            or not local.is_relative_to(profile)
-            or not local.is_dir()
-        ):
-            raise CheckError(
-                "Windows did not load the account's normal Local AppData folder."
-            )
-        if (
-            Path(os.environ.get("LOCALAPPDATA", "")).resolve() != local.resolve()
-            or Path.home().resolve() != profile.resolve()
-        ):
-            raise CheckError(
-                "This secondary logon inherited another profile's environment."
-            )
+        if not local.is_absolute() or not local.is_relative_to(profile):
+            local = profile / "AppData" / "Local"
+        local.mkdir(parents=True, exist_ok=True)
+        temp = local / "Temp"
+        roaming = profile / "AppData" / "Roaming"
+        temp.mkdir(exist_ok=True)
+        roaming.mkdir(parents=True, exist_ok=True)
+        os.environ.update(
+            USERPROFILE=str(profile),
+            LOCALAPPDATA=str(local),
+            APPDATA=str(roaming),
+            TEMP=str(temp),
+            TMP=str(temp),
+        )
         workspace = local / "ShortForge/workspace"
         if workspace.exists():
             raise CheckError(

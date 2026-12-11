@@ -92,23 +92,31 @@ def reusable_windows_build():
         or not any(f.startswith("packaging/windows/") for f in files)
     ):
         return None
-    runs = result(
-        "workflows/native-installers.yml/runs",
-        {
-            "head_sha": sha,
-            "branch": os.environ["GITHUB_REF_NAME"],
-            "event": "push",
-            "per_page": 5,
-        },
-    )["workflow_runs"]
-    for run in runs:
-        if run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]:
-            artifacts = result(f"runs/{run['id']}/artifacts")["artifacts"]
-            if any(
-                a["name"] == "qa-only-r2-windows-x64" and not a["expired"]
-                for a in artifacts
-            ):
-                return run["id"]
+    for previous in subprocess.check_output(
+        ["git", "rev-list", "--first-parent", "-n", "8", sha], text=True
+    ).splitlines():
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", previous, "HEAD"], text=True
+        ).splitlines()
+        if not set(changed) <= allowed:
+            break
+        runs = result(
+            "workflows/native-installers.yml/runs",
+            {
+                "head_sha": previous,
+                "branch": os.environ["GITHUB_REF_NAME"],
+                "event": "push",
+                "per_page": 5,
+            },
+        )["workflow_runs"]
+        for run in runs:
+            if run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]:
+                artifacts = result(f"runs/{run['id']}/artifacts")["artifacts"]
+                if any(
+                    a["name"] == "qa-only-r2-windows-x64" and not a["expired"]
+                    for a in artifacts
+                ):
+                    return run["id"]
     return None
 
 
