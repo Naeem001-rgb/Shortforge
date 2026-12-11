@@ -105,7 +105,7 @@ if ($same -and $env:SF_QA_STOP -eq '1') {$p.Kill();if(-not $p.WaitForExit(15000)
 """,
         SF_QA_PID=str(pid),
         SF_QA_SID=sid,
-        SF_QA_IMAGE=str(Path(sys.executable).with_name("pythonw.exe")),
+        SF_QA_IMAGE=str(Path(sys.executable).with_name("python.exe")),
         SF_QA_STOP="1" if stop else "0",
     )
     if not result["verified"]:

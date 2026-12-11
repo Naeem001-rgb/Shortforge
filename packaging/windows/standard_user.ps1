@@ -19,8 +19,9 @@ if (-not (Test-Path -LiteralPath $python)) { throw 'Install the machine-wide MSI
 if (Get-NetTCPConnection -State Listen -LocalPort 8787 -ErrorAction SilentlyContinue) { throw 'Standard-user test requires the admin engine to be stopped.' }
 
 function Grant-TestDirectory([string]$dir,[Security.Principal.SecurityIdentifier]$sid,[Security.AccessControl.FileSystemRights]$rights) {
-    $acl=[Security.AccessControl.DirectorySecurity]::new()
+    $acl=Get-Acl -LiteralPath $dir
     $acl.SetAccessRuleProtection($true,$false)
+    foreach ($rule in @($acl.Access)) { $acl.RemoveAccessRuleSpecific($rule) }
     foreach ($systemSid in @('S-1-5-18','S-1-5-32-544')) {
         $principal=[Security.Principal.SecurityIdentifier]::new($systemSid)
         $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
@@ -49,7 +50,7 @@ function Stop-SyntheticProcesses([string]$sid,[string]$accountName) {
 try {
     $plain='aQ9!'+[guid]::NewGuid().ToString('N')
     $secret=ConvertTo-SecureString $plain -AsPlainText -Force
-    $created=New-LocalUser -Name $name -Password $secret -AccountExpires (Get-Date).AddHours(2) -Description "Temporary ShortForge acceptance $nonce"
+    $created=New-LocalUser -Name $name -Password $secret -AccountExpires ((Get-Date).AddHours(2)) -Description "Temporary ShortForge acceptance $nonce"
     $userId=$created.SID
     $account="$env:COMPUTERNAME\$name"
     # An ordinary Users membership gives this fresh account its normal local rights.
