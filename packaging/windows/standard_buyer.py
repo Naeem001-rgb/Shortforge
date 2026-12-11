@@ -88,30 +88,96 @@ def listener():
     raise CheckError("The Windows listener table kept changing.")
 
 
-def owned_engine(pid, sid, stop=False):
-    # Keep the OS process handle open across identity checks and termination.
-    # A reused PID or an unrelated listener must never be stopped.
-    result = os_query(
-        """
-$p=[Diagnostics.Process]::GetProcessById([int]$env:SF_QA_PID);
-$null=$p.Handle;
-$win=Get-CimInstance Win32_Process -Filter ('ProcessId='+$p.Id);
-$owner=Invoke-CimMethod -InputObject $win -MethodName GetOwnerSid;
-$same=$owner.ReturnValue -eq 0 -and $owner.Sid -eq $env:SF_QA_SID -and
-  $p.MainModule.FileName -eq $env:SF_QA_IMAGE -and
-  $win.CommandLine -match '(?:^|\\s)-m\\s+engine\\.desktop_service(?:\\s|$)';
-if ($same -and $env:SF_QA_STOP -eq '1') {$p.Kill();if(-not $p.WaitForExit(15000)){throw 'stop timeout'}};
-@{verified=[bool]$same}
-""",
-        SF_QA_PID=str(pid),
-        SF_QA_SID=sid,
-        SF_QA_IMAGE=str(Path(sys.executable).with_name("python.exe")),
-        SF_QA_STOP="1" if stop else "0",
+def _sid_text(pointer):
+    api = ctypes.WinDLL("advapi32", use_last_error=True)
+    free = ctypes.WinDLL("kernel32", use_last_error=True).LocalFree
+    free.argtypes = [ctypes.c_void_p]
+    text = wintypes.LPWSTR()
+    fn = api.ConvertSidToStringSidW
+    fn.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    if not fn(pointer, ctypes.byref(text)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return text.value
+    finally:
+        free(ctypes.cast(text, ctypes.c_void_p))
+
+
+def file_owner_sid(path):
+    api = ctypes.WinDLL("advapi32", use_last_error=True)
+    free = ctypes.WinDLL("kernel32", use_last_error=True).LocalFree
+    ptr = ctypes.c_void_p
+    free.argtypes = [ptr]
+    owner, descriptor = ptr(), ptr()
+    fn = api.GetNamedSecurityInfoW
+    fn.argtypes = [
+        wintypes.LPCWSTR,
+        ctypes.c_int,
+        wintypes.DWORD,
+        ctypes.POINTER(ptr),
+        ptr,
+        ptr,
+        ptr,
+        ctypes.POINTER(ptr),
+    ]
+    rc = fn(
+        str(path), 1, 1, ctypes.byref(owner), None, None, None, ctypes.byref(descriptor)
     )
-    if not result["verified"]:
-        raise CheckError(
-            "The listener did not belong to the standard user and installed engine."
-        )
+    if rc:
+        raise ctypes.WinError(rc)
+    try:
+        return _sid_text(owner)
+    finally:
+        free(descriptor)
+
+
+def owned_engine(pid, sid, stop=False):
+    # A limited user can query its own listener via these kernel APIs even
+    # when the runner's WMI service denies process control to secondary logons.
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    a = ctypes.WinDLL("advapi32", use_last_error=True)
+    H, D, P = wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p
+    k.OpenProcess.argtypes = [D, wintypes.BOOL, D]
+    k.OpenProcess.restype = H
+    k.CloseHandle.argtypes = [H]
+    k.QueryFullProcessImageNameW.argtypes = [H, D, wintypes.LPWSTR, ctypes.POINTER(D)]
+    k.TerminateProcess.argtypes = [H, wintypes.UINT]
+    k.WaitForSingleObject.argtypes = [H, D]
+    a.OpenProcessToken.argtypes = [H, D, ctypes.POINTER(H)]
+    a.GetTokenInformation.argtypes = [H, ctypes.c_int, P, D, ctypes.POINTER(D)]
+    process = k.OpenProcess(0x1000 | (0x100001 if stop else 0), False, pid)
+    if not process:
+        raise ctypes.WinError(ctypes.get_last_error())
+    token = H()
+    try:
+        name = ctypes.create_unicode_buffer(32768)
+        size = D(len(name))
+        if not k.QueryFullProcessImageNameW(
+            process, 0, name, ctypes.byref(size)
+        ) or not a.OpenProcessToken(process, 8, ctypes.byref(token)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        data = ctypes.create_string_buffer(512)
+        length = D()
+        if not a.GetTokenInformation(token, 1, data, len(data), ctypes.byref(length)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        owner = _sid_text(ctypes.cast(data, ctypes.POINTER(P))[0])
+        if (
+            owner != sid
+            or Path(name.value).resolve()
+            != Path(sys.executable).with_name("python.exe").resolve()
+        ):
+            raise CheckError(
+                "The listening process did not belong to the test user and installed engine."
+            )
+        if stop and (
+            not k.TerminateProcess(process, 0)
+            or k.WaitForSingleObject(process, 15000) != 0
+        ):
+            raise CheckError("The verified test engine did not stop.")
+    finally:
+        if token.value:
+            k.CloseHandle(token)
+        k.CloseHandle(process)
 
 
 def open_and_check(workspace, sid, first, receipt):
@@ -197,10 +263,8 @@ def open_and_check(workspace, sid, first, receipt):
                 raise CheckError(
                     "The default workspace database is missing from this user's profile."
                 )
-            file_owner = os_query(
-                "([Security.AccessControl.FileSecurity](Get-Acl -LiteralPath $env:SF_QA_DB)).GetOwner([Security.Principal.SecurityIdentifier]).Value",
-                SF_QA_DB=str(workspace / "shortforge.db"),
-            )
+            receipt["stage"] = "verify saved database ownership"
+            file_owner = file_owner_sid(workspace / "shortforge.db")
             if file_owner != sid:
                 raise CheckError(
                     "The standard user does not own its workspace database."
@@ -208,7 +272,12 @@ def open_and_check(workspace, sid, first, receipt):
             receipt["cold_activations"] += 1
         finally:
             if listener() == pid:
-                owned_engine(pid, sid, stop=True)
+                prior = sys.exc_info()[0]
+                try:
+                    owned_engine(pid, sid, stop=True)
+                except (CheckError, OSError):
+                    if prior is None:
+                        raise
 
 
 def main():
