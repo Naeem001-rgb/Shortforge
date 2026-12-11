@@ -105,7 +105,14 @@ def author(payload, source, version, release):
     feature = item(
         product, "Feature", Id="Core", Title="ShortForge", Level="1", Absent="disallow"
     )
+    # The application tree is private and replaced in full during an upgrade.
+    # CostFinalize runs before the older product is removed. Stable key files
+    # from that product would otherwise satisfy a component of the new product
+    # at costing time, even though its uninstall subsequently removes them.
+    item(product, "Property", Id="REINSTALLMODE", Value="amus")
+    release_keys = rf"Software\ShortForge\Desktop\Install\{ver}"
     directories = {Path(): install}
+    groups = {}
     paths = set()
     for path in sorted(payload.rglob("*")):
         rel = path.relative_to(payload)
@@ -119,28 +126,55 @@ def author(payload, source, version, release):
                 parent, "Directory", Id=ident("D", key), Name=path.name
             )
             continue
-        component = ident("C", key)
-        child = item(
-            parent, "Component", Id=component, Guid=guid("file-" + key), Win64="yes"
-        )
+        if rel.parent not in groups:
+            directory_key = rel.parent.as_posix().casefold()
+            component_id = ident("C", "directory/" + directory_key)
+            child = item(
+                parent,
+                "Component",
+                Id=component_id,
+                Guid=guid(f"payload/{ver}/{directory_key}"),
+                Win64="yes",
+            )
+            item(
+                child,
+                "RegistryValue",
+                Root="HKLM",
+                Key=release_keys,
+                Name=component_id,
+                Value="1",
+                Type="integer",
+                KeyPath="yes",
+            )
+            item(child, "CreateFolder")
+            item(feature, "ComponentRef", Id=component_id)
+            groups[rel.parent] = child
         file_id = "ShortForgeLauncher" if key == "shortforge.exe" else ident("F", key)
         item(
-            child,
+            groups[rel.parent],
             "File",
             Id=file_id,
             Name=path.name,
             Source=(Path(payload.name) / rel).as_posix(),
-            KeyPath="yes",
         )
-        item(feature, "ComponentRef", Id=component)
     if "shortforge.exe" not in paths:
         raise ValueError("Desktop executable is missing")
     shell = item(
         install,
         "Component",
         Id="DesktopRegistration",
-        Guid=guid("desktop-registry"),
+        Guid=guid("desktop-registry/" + ver),
         Win64="yes",
+    )
+    item(
+        shell,
+        "RegistryValue",
+        Root="HKLM",
+        Key=release_keys,
+        Name="Protocol",
+        Value="1",
+        Type="integer",
+        KeyPath="yes",
     )
     registry = [
         ("Software\\ShortForge\\Desktop", "InstallDir", "[ShortForgeFolder]"),
@@ -149,20 +183,18 @@ def author(payload, source, version, release):
         (
             "Software\\Classes\\shortforge\\DefaultIcon",
             None,
-            '"[#ShortForgeLauncher]",0',
+            '"[ShortForgeFolder]ShortForge.exe",0',
         ),
         (
             "Software\\Classes\\shortforge\\shell\\open\\command",
             None,
-            '"[#ShortForgeLauncher]" "%1"',
+            '"[ShortForgeFolder]ShortForge.exe" "%1"',
         ),
     ]
-    for index, (key, name, value) in enumerate(registry):
+    for key, name, value in registry:
         attrs = {"Root": "HKLM", "Key": key, "Type": "string", "Value": value}
         if name is not None:
             attrs["Name"] = name
-        if index == 0:
-            attrs["KeyPath"] = "yes"
         item(shell, "RegistryValue", **attrs)
     item(feature, "ComponentRef", Id="DesktopRegistration")
     # A major upgrade costs the new package while the old link and registry

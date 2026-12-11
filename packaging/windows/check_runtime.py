@@ -107,6 +107,43 @@ def check(args):
             "Saved footage changed"
         )
         if args.open_studio:
+            from engine.core import concat
+            from engine.core.concat_rpc import ConcatRPC
+
+            binary = concat.find_binary()
+            assert binary, "Installed offline editor is missing"
+            project = concat.project_folder(meta["id"])
+            if args.save:
+                project, _ = concat.prepare_project(binary, detail)
+            manifest = project / "concat.json"
+            if not args.save:
+                assert (
+                    hashlib.sha256(manifest.read_bytes()).hexdigest()
+                    == meta["timeline_sha256"]
+                )
+            with ConcatRPC(binary, concat.rpc_env()) as native:
+                native.call("project_open", {"path": str(project)})
+                state = native.call("timeline_read", {"path": str(project)})
+                item = state["timeline"]["clips"][0]
+                if args.save:
+                    native.call(
+                        "clip_update",
+                        {
+                            "path": str(project),
+                            "clipId": item["id"],
+                            "patch": {"name": "Saved native Windows edit"},
+                        },
+                    )
+                    native.call("project_save", {"path": str(project)})
+                else:
+                    assert item["name"] == "Saved native Windows edit"
+                native.call("project_close", {"path": str(project)})
+            if args.save:
+                meta["timeline_sha256"] = hashlib.sha256(
+                    manifest.read_bytes()
+                ).hexdigest()
+                fixture.write_text(json.dumps(meta))
+            print("Verified native Windows saved timeline and original media.")
             job = client.post("/api/studio/open", json={"clip_id": meta["id"]})
             job.raise_for_status()
             jid = job.json()["id"]

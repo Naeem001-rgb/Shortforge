@@ -101,6 +101,45 @@ function Write-ShortcutDiagnostics {
         }
     }
 }
+function Write-InstallDiagnostics {
+    # Restrict verbose Windows Installer logs to this package's public product
+    # codes, known program components and file actions. Never dump the process
+    # environment or customer/account information.
+    try {
+        $genes=@('shortforge.exe','app/python/python.exe','app/python/pythonw.exe','app/python/python315.dll','app/engine/desktop_service.py','directory/.','directory/app/python','directory/app/engine')
+        $sha=[Security.Cryptography.SHA256]::Create()
+        try {
+            $ids=@($genes | ForEach-Object {
+                'C'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($_))).Replace('-','').Substring(0,30).ToLowerInvariant())
+            })
+        } finally {$sha.Dispose()}
+        $ids+=@('DesktopRegistration','DesktopShortcut','COpenLibraryShortcut','CChooseLibraryShortcut','CDefaultLibraryShortcut')
+        $patterns=@(
+            ('Component: ('+($ids -join '|')+');'),
+            '(File:|FileCopy\(|FileRemove\().{0,480}\b(ShortForge\.exe|pythonw?\.exe|python315\.dll|desktop_service\.py)\b',
+            'Executing op: (ShortcutCreate|ShortcutRemove).{0,300}(ShortForge|LibraryShortcut)',
+            'Property\(S\): (ProductCode|ProductVersion|UpgradeCode|ShortForgeMenu|ShortForgeFolder|ProgramFiles64Folder|ALLUSERS|REINSTALLMODE|WIX_UPGRADE_DETECTED|UPGRADINGPRODUCTCODE) =',
+            'Action (start|ended) .*: (CostFinalize|InstallInitialize|RemoveExistingProducts|CreateFolders|RemoveFiles|InstallFiles|CreateShortcuts|InstallFinalize)\.'
+        )
+        $evidence=@(
+            foreach ($rel in @('ShortForge.exe','app\desktop-release.json','app\python\python.exe','app\python\pythonw.exe','app\python\python315.dll','app\engine\desktop_service.py','app\extension\dist\dashboard\index.html')) {
+                "Installed resource $rel exists=$(Test-Path -LiteralPath (Join-Path $root $rel))"
+            }
+            foreach ($file in @('install-previous.log','install-current.log','uninstall.log')) {
+                $p=Join-Path $test $file
+                if (Test-Path -LiteralPath $p) {
+                    Select-String -LiteralPath $p -Pattern $patterns | Select-Object -Last 140 | ForEach-Object {
+                        $line=$_.Line
+                        if ($line.Length -gt 700) {$line=$line.Substring(0,700)}
+                        "${file}> $line"
+                    }
+                }
+            }
+        )
+        $evidence | Set-Content -LiteralPath (Join-Path $test 'installer-component-diagnostics.txt') -Encoding utf8
+        $evidence | ForEach-Object {Write-Host $_}
+    } catch {Write-Host "Could not finish Windows Installer diagnostics ($($_.Exception.GetType().Name))."}
+}
 function Check-Program([bool]$save) {
     $exe=Join-Path $root 'ShortForge.exe'
     $python=Join-Path $root 'app\python\python.exe'
@@ -175,6 +214,9 @@ try {
     if (Test-Path 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\shortforge') { throw 'Protocol remains after uninstall' }
     if (-not (Test-Path (Join-Path $workspace 'windows-msi-check.json'))) { throw 'Saved workspace missing after uninstall' }
     Write-Host 'Windows install, open, restart, preservation and uninstall passed.'
+} catch {
+    Write-InstallDiagnostics
+    throw
 } finally {
     Stop-TestProcesses
     Write-Host "Test logs and synthetic library: $test"

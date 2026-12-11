@@ -13,7 +13,7 @@
     <Control Id="Heading" Type="Text" X="15" Y="14" Width="338" Height="22" Text="{\WixUI_Font_Title}Maintain ShortForge"/>
     <Control Id="Body" Type="Text" X="16" Y="49" Width="332" Height="47" Text="Repair the installed program or remove it from this PC. Your saved library, videos and edits stay in your Windows account."/>
     <Control Id="Rule" Type="Line" X="0" Y="106" Width="370" Height="1"/>
-    <Control Id="Repair" Type="PushButton" X="114" Y="116" Width="74" Height="19" Default="yes" Text="&amp;Repair"><Publish Property="REINSTALL" Value="ALL" Order="1" Condition="1"/><Publish Property="REINSTALLMODE" Value="omus" Order="2" Condition="1"/><Publish Event="EndDialog" Value="Return" Order="3" Condition="1"/></Control>
+    <Control Id="Repair" Type="PushButton" X="114" Y="116" Width="74" Height="19" Default="yes" Text="&amp;Repair"><Publish Property="REINSTALL" Value="ALL" Order="1" Condition="1"/><Publish Property="REINSTALLMODE" Value="amus" Order="2" Condition="1"/><Publish Event="EndDialog" Value="Return" Order="3" Condition="1"/></Control>
     <Control Id="Remove" Type="PushButton" X="194" Y="116" Width="78" Height="19" Text="&amp;Remove"><Publish Property="REMOVE" Value="ALL" Order="1" Condition="1"/><Publish Event="EndDialog" Value="Return" Order="2" Condition="1"/></Control>
     <Control Id="Cancel" Type="PushButton" X="279" Y="116" Width="73" Height="19" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" Condition="1"/></Control>
   </Dialog>

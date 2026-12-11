@@ -51,7 +51,7 @@ class WindowsInstallerTests(unittest.TestCase):
             )
             self.assertEqual(
                 (command.get("Root"), command.get("Value")),
-                ("HKLM", '"[#ShortForgeLauncher]" "%1"'),
+                ("HKLM", '"[ShortForgeFolder]ShortForge.exe" "%1"'),
             )
             registered = {
                 s.get("Name"): (s.get("Target"), s.get("Arguments", ""))
@@ -71,6 +71,26 @@ class WindowsInstallerTests(unittest.TestCase):
                     ),
                 },
             )
+            full = wx.findall(".//" + tag("Component"))
+            self.assertTrue(
+                all(
+                    c.find(tag("RegistryValue") + "[@KeyPath='yes']") is not None
+                    for c in full
+                )
+            )
+            first_ids = {c.get("Guid") for c in full}
+            for c in full:
+                if c.find(tag("File")) is not None:
+                    self.assertIsNotNone(c.find(tag("CreateFolder")))
+                    self.assertTrue(
+                        c.find(tag("RegistryValue"))
+                        .get("Key")
+                        .endswith(r"Install\0.2.1")
+                    )
+            self.assertEqual(
+                product.find(tag("Property") + "[@Id='REINSTALLMODE']").get("Value"),
+                "amus",
+            )
             owners = [
                 c
                 for c in wx.findall(".//" + tag("Component"))
@@ -88,6 +108,8 @@ class WindowsInstallerTests(unittest.TestCase):
                 any(c.find(tag("CreateFolder")) is not None for c in owners)
             )
             author(p, data, "0.2.0", 2)
+            second_full = ET.parse(data).findall(".//" + tag("Component"))
+            self.assertFalse(first_ids & {c.get("Guid") for c in second_full})
             newer = [
                 c
                 for c in ET.parse(data).findall(".//" + tag("Component"))
