@@ -114,7 +114,7 @@ def check(args):
             assert binary, "Installed offline editor is missing"
             project = concat.project_folder(meta["id"])
             if args.save:
-                project, _ = concat.prepare_project(binary, detail)
+                project, _ = concat.prepare_project(binary, detail.json())
             manifest = project / "concat.json"
             if not args.save:
                 assert (
