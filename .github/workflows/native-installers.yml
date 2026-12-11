@@ -2,12 +2,18 @@ name: Windows and Mac installer checks
 
 on:
   workflow_dispatch:
+    inputs:
+      previous_run:
+        description: Optional successful QA run containing release 1 installers for the upgrade test
+        required: false
+        type: string
   push:
     branches:
       - qa/windows-macos-installers-*
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: desktop-acceptance-${{ github.ref }}
@@ -20,6 +26,23 @@ env:
   SUPABASE_PUBLISHABLE_KEY: sb_publishable_shortforge_native_validation_only
 
 jobs:
+  baseline:
+    name: Identify an earlier QA build for the upgrade check
+    runs-on: ubuntu-24.04
+    outputs:
+      id: ${{ steps.check.outputs.id }}
+      prefix: ${{ steps.check.outputs.prefix }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_BASELINE: ${{ inputs.previous_run }}
+          PREVIOUS_SHA: ${{ github.event.before }}
+        run: python3 packaging/qa/previous_run.py
+
   build:
     name: Build QA installer (${{ matrix.platform }})
     runs-on: ubuntu-24.04
@@ -71,20 +94,20 @@ jobs:
           mkdir -p qa-output
           case "${{ matrix.platform }}" in
             windows-x64)
-              python3 packaging/portable_stage.py --destination "$RUNNER_TEMP/shortforge-app" --release 1
+              python3 packaging/portable_stage.py --destination "$RUNNER_TEMP/shortforge-app" --release 2
               python3 packaging/windows/build.py --stage "$RUNNER_TEMP/shortforge-app" --output qa-output
               ;;
             mac-*)
               arch=arm64
               if test "${{ matrix.platform }}" = mac-intel; then arch=x86_64; fi
-              python3 packaging/macos/build.py --arch "$arch" --release 1 --output qa-output
+              python3 packaging/macos/build.py --arch "$arch" --release 2 --output qa-output
               python3 packaging/macos/verify.py qa-output/*.pkg "$arch"
               ;;
           esac
       - name: Pass QA installer to its native test runner
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: qa-only-${{ matrix.platform }}
+          name: qa-only-r2-${{ matrix.platform }}
           path: |
             qa-output/*.msi
             qa-output/*.pkg
@@ -94,7 +117,7 @@ jobs:
 
   windows:
     name: Install and edit on Windows x64
-    needs: build
+    needs: [build, baseline]
     if: ${{ !cancelled() }}
     runs-on: windows-2025
     timeout-minutes: 25
@@ -104,13 +127,25 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: qa-only-windows-x64
+          name: qa-only-r2-windows-x64
           path: qa-installer
+      - name: Retrieve the previous Windows installer
+        if: needs.baseline.outputs.id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.baseline.outputs.prefix }}windows-x64
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.baseline.outputs.id }}
+          path: qa-previous
       - name: Install, exercise and remove
         shell: pwsh
         run: |
           $msi = (Get-ChildItem qa-installer -Filter *.msi -Recurse | Select-Object -First 1).FullName
-          try { & ./packaging/windows/acceptance.ps1 -Installer $msi -OpenStudio }
+          $check = @{Installer=$msi; OpenStudio=$true; StandardUser=$true}
+          if (Test-Path qa-previous) {
+            $check.PreviousInstaller = (Get-ChildItem qa-previous -Filter *.msi -Recurse | Select-Object -First 1).FullName
+          }
+          try { & ./packaging/windows/acceptance.ps1 @check }
           finally {
             $dir = Get-ChildItem $env:TEMP -Directory -Filter 'shortforge-msi-*' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if ($dir) {
@@ -127,7 +162,7 @@ jobs:
 
   mac:
     name: Install and edit on macOS (${{ matrix.arch }})
-    needs: build
+    needs: [build, baseline]
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
@@ -135,19 +170,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-15, arch: arm64, artifact: mac-arm64}
-          - {runner: macos-15-intel, arch: x86_64, artifact: mac-intel}
+          - { runner: macos-15, arch: arm64, artifact: mac-arm64 }
+          - { runner: macos-15-intel, arch: x86_64, artifact: mac-intel }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: qa-only-${{ matrix.artifact }}
+          name: qa-only-r2-${{ matrix.artifact }}
           path: qa-installer
+      - name: Retrieve the previous Mac installer
+        if: needs.baseline.outputs.id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ${{ needs.baseline.outputs.prefix }}${{ matrix.artifact }}
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.baseline.outputs.id }}
+          path: qa-previous
       - name: Apple's Installer, Launch Services and the native editor
         shell: bash
         run: |
           set -euo pipefail
           test "$(uname -m)" = "${{ matrix.arch }}"
-          bash packaging/macos/smoke.sh qa-installer/*.pkg "${{ matrix.arch }}"
+          previous=()
+          if test -d qa-previous; then previous=(qa-previous/*.pkg); fi
+          bash packaging/macos/smoke.sh qa-installer/*.pkg "${{ matrix.arch }}" "${previous[@]}"

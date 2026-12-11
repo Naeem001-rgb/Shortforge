@@ -438,7 +438,7 @@ export function App({
                 <>
                   The desktop app is unavailable.{" "}
                   <a href="shortforge://library">Open ShortForge</a> or choose
-                  ShortForge in Applications.
+                  the ShortForge icon on your computer.
                 </>
               ) : account ? (
                 error

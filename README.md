@@ -2,9 +2,16 @@
 
 A local workspace for discovering, editing and publishing videos. Collect videos with a Chrome extension, organize them in Library, edit in native Concat, then publish or schedule on YouTube from ShortForge.
 
-## Install ShortForge on Fedora
+## Install ShortForge
 
-Open the Fedora 45 x86_64 RPM in **Software**, select **Install**, then open **ShortForge** in Applications. Sign in using your usual browser. Choose **Keep me signed in on this computer** to reopen your account after a restart. Both the app icon and the installed Scout extension can open your Library. [Desktop installation and upgrades](docs/DESKTOP.md)
+| Computer | Installer | Open ShortForge from |
+| --- | --- | --- |
+| Windows 10 or 11, x64 | Windows MSI | Start |
+| Mac with Apple silicon, macOS 15 or later | Apple silicon PKG | Applications |
+| Intel Mac, macOS 15 or later | Intel PKG | Applications |
+| Fedora 45, x86_64 | Fedora RPM | Applications |
+
+Open the installer and follow the instructions. ShortForge opens your usual browser and provides its own engine and editing tools. Choose **Keep me signed in on this computer** on a trusted laptop. [Installation and upgrades](docs/DESKTOP.md)
 
 ## Run a development checkout
 

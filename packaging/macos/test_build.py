@@ -191,3 +191,9 @@ def test_xar_ownership_normalized_without_changing_payload(tmp_path):
     assert final[head + packed_size :] == hashlib.sha1(rebuilt).digest() + payload
     normalize_unsigned(path)
     assert path.read_bytes() == final
+
+
+def test_native_productbuild_resolves_external_component_before_embedding(tmp_path):
+    spec = tmp_path / "Distribution"
+    distribution(spec, "x86_64", "0.2.0.2", "15.0", embedded=False)
+    assert ET.parse(spec).getroot().find("pkg-ref").text == "ShortForge.pkg"

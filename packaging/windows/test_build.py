@@ -53,7 +53,24 @@ class WindowsInstallerTests(unittest.TestCase):
                 (command.get("Root"), command.get("Value")),
                 ("HKLM", '"[#ShortForgeLauncher]" "%1"'),
             )
-            self.assertTrue(wx.findall(".//" + tag("Shortcut")))
+            registered = {
+                s.get("Name"): (s.get("Target"), s.get("Arguments", ""))
+                for s in wx.findall(".//" + tag("Shortcut"))
+            }
+            self.assertEqual(
+                registered,
+                {
+                    "ShortForge": ("[#ShortForgeLauncher]", ""),
+                    "Open a previous library": (
+                        "[#ShortForgeLauncher]",
+                        "--choose-library",
+                    ),
+                    "Open the default library": (
+                        "[#ShortForgeLauncher]",
+                        "--default-library",
+                    ),
+                },
+            )
             self.assertTrue(
                 all(
                     c.get("Win64") == "yes"

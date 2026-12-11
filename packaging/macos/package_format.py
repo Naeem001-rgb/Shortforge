@@ -28,7 +28,7 @@ def bundle_build_version(marketing, release):
     return f"{train}.{patch}.{release}"
 
 
-def distribution(path, arch, version, minimum):
+def distribution(path, arch, version, minimum, *, embedded=True):
     root = ET.Element("installer-gui-script", minSpecVersion="2")
     ET.SubElement(root, "title").text = "ShortForge"
     ET.SubElement(
@@ -58,7 +58,7 @@ def distribution(path, arch, version, minimum):
     )
     ET.SubElement(
         root, "pkg-ref", id=IDENTIFIER, version=version, onConclusion="none"
-    ).text = "#ShortForge.pkg"
+    ).text = "#ShortForge.pkg" if embedded else "ShortForge.pkg"
     ET.indent(root)
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
 
@@ -160,7 +160,9 @@ def write_package(
     source, target, arch, version, minimum, work, installer_identity=None
 ):
     manifest = work / "Distribution"
-    distribution(manifest, arch, version, minimum)
+    distribution(
+        manifest, arch, version, minimum, embedded=platform.system() != "Darwin"
+    )
     component = work / "ShortForge.pkg"
     if platform.system() == "Darwin":
         import plistlib

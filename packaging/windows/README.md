@@ -34,7 +34,9 @@ An internal build without signing remains unsigned and can trigger Windows publi
 On a clean, disposable Windows x64 test machine, run an elevated PowerShell:
 
 ```powershell
-.\packaging\windows\acceptance.ps1 -Installer C:\artifacts\ShortForge-current.msi -PreviousInstaller C:\artifacts\ShortForge-previous.msi -OpenStudio
+.\packaging\windows\acceptance.ps1 -Installer C:\artifacts\ShortForge-current.msi -PreviousInstaller C:\artifacts\ShortForge-previous.msi -OpenStudio -StandardUser
 ```
 
 The test installs the previous release when supplied, saves generated footage in an isolated local workspace, checks machine-wide menu and URI registration, upgrades, restarts the engine, checks the original bytes and uninstalls. `-OpenStudio` also opens the clip in the native contained editor. The test deliberately keeps its logs and synthetic workspace for inspection. A separate Wine prefix can check MSI database operations and the embedded Windows Python without a Windows VM; use actual Windows for the OS security and graphical Studio release gate.
+
+With `-StandardUser`, the machine-wide test also creates a temporary ordinary Windows account and loads its own profile. The account uses the real registered `shortforge://library` link to start a stopped application, saves generated footage locally, stops its own verified engine and opens the same footage again through the link. The check compares the listener's OS owner, installed executable, desktop identity, default workspace and on-disk file owner. Its report includes the logon session and Explorer availability for diagnosing hosted runners. The test cleans up its own account, task (when needed) and profile. It leaves browser policies and remote services alone.

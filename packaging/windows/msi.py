@@ -172,16 +172,37 @@ def author(payload, source, version, release):
         Guid=guid("desktop-shortcuts"),
         Win64="yes",
     )
-    item(
-        shortcuts,
-        "Shortcut",
-        Id="OpenLibraryShortcut",
-        Name="ShortForge",
-        Description="Open your library and editing studio",
-        Target="[#ShortForgeLauncher]",
-        WorkingDirectory="ShortForgeFolder",
-        Icon="ShortForge.ico",
-    )
+    for shortcut_id, name, description, action in (
+        (
+            "OpenLibraryShortcut",
+            "ShortForge",
+            "Open your library and editing studio",
+            "",
+        ),
+        (
+            "ChooseLibraryShortcut",
+            "Open a previous library",
+            "Choose a previous ShortForge project or library",
+            "--choose-library",
+        ),
+        (
+            "DefaultLibraryShortcut",
+            "Open the default library",
+            "Open your default ShortForge workspace",
+            "--default-library",
+        ),
+    ):
+        item(
+            shortcuts,
+            "Shortcut",
+            Id=shortcut_id,
+            Name=name,
+            Description=description,
+            Target="[#ShortForgeLauncher]",
+            WorkingDirectory="ShortForgeFolder",
+            Icon="ShortForge.ico",
+            **({"Arguments": action} if action else {}),
+        )
     item(shortcuts, "RemoveFolder", Id="RemoveShortForgeMenu", On="uninstall")
     item(
         shortcuts,

@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Installer,
     [string]$PreviousInstaller,
-    [switch]$OpenStudio
+    [switch]$OpenStudio,
+    [switch]$StandardUser
 )
 $ErrorActionPreference = 'Stop'
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -38,8 +39,11 @@ function Stop-TestProcesses {
         ($_.ExecutablePath -in $bins -and $_.CommandLine -match '(?:^|\s)-m\s+engine\.desktop(?:_service)?(?:\s|$)') -or
         $_.ExecutablePath -eq $editor -or $_.ExecutablePath -eq $entry
     } | ForEach-Object {
-        $stopped=Stop-Process -Id $_.ProcessId -Force -PassThru -ErrorAction SilentlyContinue
-        if ($stopped -and -not $stopped.WaitForExit(15000)) { throw 'A disposable ShortForge process did not stop.' }
+        $owner=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue
+        if ($owner -and $owner.ReturnValue -eq 0 -and $owner.Sid -eq $identity.User.Value) {
+            $stopped=Stop-Process -Id $_.ProcessId -Force -PassThru -ErrorAction SilentlyContinue
+            if ($stopped -and -not $stopped.WaitForExit(15000)) { throw 'A disposable ShortForge process did not stop.' }
+        }
     }
 }
 function Write-StartupDiagnostics([string]$python, [string]$stderrPath) {
@@ -88,10 +92,21 @@ function Check-Program([bool]$save) {
     }
     $command=(Get-Item 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\shortforge\shell\open\command').GetValue('')
     if ($command -ne ('"'+$exe+'" "%1"')) { throw 'Unexpected protocol registration' }
-    $lnk=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ShortForge\ShortForge.lnk'
-    if (-not (Test-Path -LiteralPath $lnk)) { throw 'All-users Start menu entry missing' }
-    $link=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    if ($link.TargetPath -ne $exe) { throw 'Wrong Start menu target' }
+    $menu=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ShortForge'
+    $shell=New-Object -ComObject WScript.Shell
+    foreach ($expected in @(
+        @{Name='ShortForge';Args=''},
+        @{Name='Open a previous library';Args='--choose-library'},
+        @{Name='Open the default library';Args='--default-library'}
+    )) {
+        $path=Join-Path $menu ($expected.Name+'.lnk')
+        # The baseline MSI predates the recovery shortcuts. Its original
+        # ShortForge registration is still checked during an upgrade test.
+        if ($checkingPrevious -and $expected.Args) {continue}
+        if (-not (Test-Path -LiteralPath $path)) {throw "All-users shortcut missing: $($expected.Name)"}
+        $link=$shell.CreateShortcut($path)
+        if ($link.TargetPath -ne $exe -or $link.Arguments -ne $expected.Args) {throw "Unexpected target or arguments: $($expected.Name)"}
+    }
     # Wait for the desktop entry point itself. Start-Process -Wait also waits
     # for its deliberately long-running engine descendants on Windows.
     $stderrPath=Join-Path $test 'desktop-entry.stderr'
@@ -111,18 +126,28 @@ function Check-Program([bool]$save) {
         throw
     }
 }
+$checkingPrevious=$false
 try {
     if ($before) {
+        $checkingPrevious=$true
         Invoke-Msi '/i' $before 'install-previous'
         Check-Program $true
         Stop-TestProcesses
+        $checkingPrevious=$false
     }
     Invoke-Msi '/i' $installerPath 'install-current'
     Check-Program (-not $before)
     Stop-TestProcesses
     Check-Program $false
     Stop-TestProcesses
+    if ($StandardUser) {
+        & (Join-Path $PSScriptRoot 'standard_user.ps1') -InstallRoot $root -ReportDirectory $test
+    }
     Invoke-Msi '/x' $installerPath 'uninstall'
+    $menu=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ShortForge'
+    foreach ($name in @('ShortForge','Open a previous library','Open the default library')) {
+        if (Test-Path -LiteralPath (Join-Path $menu ($name+'.lnk'))) {throw "Start menu shortcut remains: $name"}
+    }
     if (Test-Path (Join-Path $root 'ShortForge.exe')) { throw 'Program remains after uninstall' }
     if (Test-Path 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\shortforge') { throw 'Protocol remains after uninstall' }
     if (-not (Test-Path (Join-Path $workspace 'windows-msi-check.json'))) { throw 'Saved workspace missing after uninstall' }

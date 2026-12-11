@@ -18,6 +18,8 @@ Concat 0.2.8 has unresolved upstream dependency advisories. ShortForge now requi
 
 ## Setup
 
+Desktop installers bundle the matching editor and media tools. On Windows Studio runs inside a network-isolated AppContainer using its workspace editing folder. On Mac it runs through the system sandbox, and on Fedora it uses Bubblewrap. [Choose the installer for your computer](DESKTOP.md)
+
 Run `npm start` from the ShortForge folder. Normal setup automatically downloads the pinned official Concat 0.2.8 release, checks its SHA-256 checksum, and installs a project-managed runtime when no working installation is found. You do not install Concat separately. The first download requires internet access; later starts reuse the installed runtime and cached archive under `data/runtime/concat/`.
 
 Supported download paths:

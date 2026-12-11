@@ -17,6 +17,7 @@ install_package() {
 }
 install_package "$previous_pkg"
 app=/Applications/ShortForge.app
+notice="$app/Contents/Resources/shortforge/licenses/macOS-RUNTIME.md"
 py="$app/Contents/Frameworks/PythonRuntime/bin/python3.15"
 if test "${GITHUB_ACTIONS:-}" = true || test "${SHORTFORGE_DISPOSABLE_NATIVE_QA:-}" = 1; then
     "$py" -IB "$(dirname "$0")/../native_account_check.py" --disposable
@@ -41,7 +42,10 @@ cleanup() {
     if [[ "$cmd" == *"ShortForge.app/Contents/Frameworks/PythonRuntime/bin/python"* && "$cmd" == *"-m engine"* ]]; then kill "$engine_pid" || true; fi
   fi
   rm -rf "$SHORTFORGE_DATA_DIR" "$SHORTFORGE_PRIVATE_KEYS_DIR"
-  rm -f "$SHORTFORGE_SMOKE_EXPECTED"
+  if [[ -f "$SHORTFORGE_SMOKE_EXPECTED.notice" && ! -e "$notice" && -d "$(dirname "$notice")" ]]; then
+    sudo /usr/bin/install -m 644 -o root -g wheel "$SHORTFORGE_SMOKE_EXPECTED.notice" "$notice"
+  fi
+  rm -f "$SHORTFORGE_SMOKE_EXPECTED" "$SHORTFORGE_SMOKE_EXPECTED.notice"
 }
 trap cleanup EXIT
 /usr/bin/plutil -lint "$app/Contents/Info.plist"
@@ -126,7 +130,17 @@ if /usr/sbin/lsof -nP -iTCP:8787 -sTCP:LISTEN >/dev/null; then
   echo "The fixture engine still owns its port." >&2; exit 1
 fi
 engine_pid=""
+# A missing program resource must be restored, proving Installer applied its
+# payload. The original notice is retained in case the disposable test fails.
+test -s "$notice"
+cp "$notice" "$SHORTFORGE_SMOKE_EXPECTED.notice"
+sudo /bin/rm "$notice"
 install_package "$pkg"
+test -s "$notice"
+if [[ "$SHORTFORGE_SMOKE_COMPARE" == "equal" ]]; then
+  cmp "$SHORTFORGE_SMOKE_EXPECTED.notice" "$notice"
+fi
+echo "Apple's Installer restored the removed program resource."
 "$py" -I -B - <<'PYVERSION'
 import json, os, plistlib, subprocess
 from pathlib import Path
@@ -195,3 +209,8 @@ with ConcatRPC(binary,concat.rpc_env()) as editor:
     editor.call("project_close",{"path":str(project),"save":False})
 print("Verified cold URL launch and byte-for-byte clip, source, and Studio edit preservation after Apple's Installer completed.")
 PYRESTORE
+
+
+# The buyer artifact above is cross-built. Separately validate the native
+# compiler and Apple packaging path that publisher signing uses.
+"$py" -B "$(dirname "$0")/native_tools_check.py" "$app" "$arch"
