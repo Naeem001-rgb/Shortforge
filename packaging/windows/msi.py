@@ -165,13 +165,10 @@ def author(payload, source, version, release):
             attrs["KeyPath"] = "yes"
         item(shell, "RegistryValue", **attrs)
     item(feature, "ComponentRef", Id="DesktopRegistration")
-    shortcuts = item(
-        group,
-        "Component",
-        Id="DesktopShortcut",
-        Guid=guid("desktop-shortcuts"),
-        Win64="yes",
-    )
+    # A major upgrade costs the new package while the old link and registry
+    # key can still be present, then removes that old product inside rollback.
+    # Give each new link its own absent key path. Explicitly recreate the
+    # all-users folder after old-product removal before CreateShortcuts runs.
     for shortcut_id, name, description, action in (
         (
             "OpenLibraryShortcut",
@@ -192,29 +189,39 @@ def author(payload, source, version, release):
             "--default-library",
         ),
     ):
+        component_id = "C" + shortcut_id
+        component = item(
+            group,
+            "Component",
+            Id=component_id,
+            Guid=guid(f"start-menu/{ver}/{shortcut_id}"),
+            Win64="yes",
+        )
+        if not action:
+            item(component, "CreateFolder")
+            item(component, "RemoveFolder", Id="RemoveShortForgeMenu", On="uninstall")
         item(
-            shortcuts,
+            component,
             "Shortcut",
             Id=shortcut_id,
             Name=name,
             Description=description,
-            Target="[#ShortForgeLauncher]",
+            Target="[ShortForgeFolder]ShortForge.exe",
             WorkingDirectory="ShortForgeFolder",
             Icon="ShortForge.ico",
             **({"Arguments": action} if action else {}),
         )
-    item(shortcuts, "RemoveFolder", Id="RemoveShortForgeMenu", On="uninstall")
-    item(
-        shortcuts,
-        "RegistryValue",
-        Root="HKLM",
-        Key="Software\\ShortForge\\Desktop",
-        Name="StartMenu",
-        Type="integer",
-        Value="1",
-        KeyPath="yes",
-    )
-    item(feature, "ComponentRef", Id="DesktopShortcut")
+        item(
+            component,
+            "RegistryValue",
+            Root="HKLM",
+            Key=rf"Software\ShortForge\Desktop\Menu\{ver}",
+            Name=shortcut_id,
+            Type="integer",
+            Value="1",
+            KeyPath="yes",
+        )
+        item(feature, "ComponentRef", Id=component_id)
     item(product, "Property", Id="DefaultUIFont", Value="WixUI_Font_Normal")
     item(product, "Property", Id="REBOOT", Value="ReallySuppress")
     ET.indent(root)

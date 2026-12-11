@@ -22,6 +22,7 @@ playwright-report/
 # Lock files are written by the package managers.
 package-lock.json
 **/package-lock.json
+packaging/macos/wheels.json
 *.lock
 
 # Vendored fonts and the licence texts that ship with them. Reformatting someone

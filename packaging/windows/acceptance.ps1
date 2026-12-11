@@ -81,6 +81,26 @@ function Write-StartupDiagnostics([string]$python, [string]$stderrPath) {
         }
     } catch {Write-Host "Startup diagnostics could not finish ($($_.Exception.GetType().Name))."}
 }
+function Write-ShortcutDiagnostics {
+    foreach ($special in @('CommonPrograms','Programs')) {
+        $path=Join-Path ([Environment]::GetFolderPath($special)) 'ShortForge'
+        $names=@(Get-ChildItem -LiteralPath $path -Filter '*.lnk' -ErrorAction SilentlyContinue | Where-Object {
+            $_.BaseName -in @('ShortForge','Open a previous library','Open the default library')
+        } | ForEach-Object {$_.BaseName})
+        Write-Host "Menu $special folder exists=$(Test-Path -LiteralPath $path); expected links present=$($names -join ', ')"
+    }
+    Write-Host "Launcher exists=$(Test-Path -LiteralPath (Join-Path $root 'ShortForge.exe'))"
+    foreach ($file in @('install-previous.log','install-current.log')) {
+        $log=Join-Path $test $file
+        if (Test-Path -LiteralPath $log) {
+            Select-String -LiteralPath $log -Pattern 'Component: (?:DesktopShortcut|C(?:OpenLibrary|ChooseLibrary|DefaultLibrary)Shortcut);',
+                'Executing op: (?:ShortcutCreate|ShortcutRemove).*ShortForge',
+                'Property\(S\): (?:ShortForgeMenu|ProgramMenuFolder|ALLUSERS|WIX_UPGRADE_DETECTED) =',
+                'Action start .*: (?:RemoveExistingProducts|CreateFolders|CreateShortcuts|RemoveShortcuts)\.' |
+                Select-Object -Last 36 | ForEach-Object {Write-Host "${file}> $($_.Line)"}
+        }
+    }
+}
 function Check-Program([bool]$save) {
     $exe=Join-Path $root 'ShortForge.exe'
     $python=Join-Path $root 'app\python\python.exe'
@@ -103,7 +123,10 @@ function Check-Program([bool]$save) {
         # The baseline MSI predates the recovery shortcuts. Its original
         # ShortForge registration is still checked during an upgrade test.
         if ($checkingPrevious -and $expected.Args) {continue}
-        if (-not (Test-Path -LiteralPath $path)) {throw "All-users shortcut missing: $($expected.Name)"}
+        if (-not (Test-Path -LiteralPath $path)) {
+            Write-ShortcutDiagnostics
+            throw "All-users shortcut missing: $($expected.Name)"
+        }
         $link=$shell.CreateShortcut($path)
         if ($link.TargetPath -ne $exe -or $link.Arguments -ne $expected.Args) {throw "Unexpected target or arguments: $($expected.Name)"}
     }

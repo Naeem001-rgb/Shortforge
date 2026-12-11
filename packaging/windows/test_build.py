@@ -60,16 +60,41 @@ class WindowsInstallerTests(unittest.TestCase):
             self.assertEqual(
                 registered,
                 {
-                    "ShortForge": ("[#ShortForgeLauncher]", ""),
+                    "ShortForge": ("[ShortForgeFolder]ShortForge.exe", ""),
                     "Open a previous library": (
-                        "[#ShortForgeLauncher]",
+                        "[ShortForgeFolder]ShortForge.exe",
                         "--choose-library",
                     ),
                     "Open the default library": (
-                        "[#ShortForgeLauncher]",
+                        "[ShortForgeFolder]ShortForge.exe",
                         "--default-library",
                     ),
                 },
+            )
+            owners = [
+                c
+                for c in wx.findall(".//" + tag("Component"))
+                if c.find(tag("Shortcut")) is not None
+            ]
+            self.assertEqual(len(owners), 3)
+            self.assertTrue(all(len(c.findall(tag("Shortcut"))) == 1 for c in owners))
+            self.assertTrue(
+                all(
+                    c.find(tag("RegistryValue")).get("Key", "").endswith(r"Menu\0.2.1")
+                    for c in owners
+                )
+            )
+            self.assertTrue(
+                any(c.find(tag("CreateFolder")) is not None for c in owners)
+            )
+            author(p, data, "0.2.0", 2)
+            newer = [
+                c
+                for c in ET.parse(data).findall(".//" + tag("Component"))
+                if c.find(tag("Shortcut")) is not None
+            ]
+            self.assertFalse(
+                {c.get("Guid") for c in owners} & {c.get("Guid") for c in newer}
             )
             self.assertTrue(
                 all(
