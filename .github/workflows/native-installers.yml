@@ -60,7 +60,7 @@ jobs:
           with tarfile.open(archive) as bundle:
               bundle.extractall(work, filter="data")
           source = next(p.parent for p in work.glob("*/Makefile"))
-          subprocess.run(["make", "-j2"], cwd=source, check=True)
+          subprocess.run(["make", "-j2", "CXX=g++ -fPIE", "CC=gcc -fPIE", "build/bin/mkbom"], cwd=source, check=True)
           with open(os.environ["GITHUB_PATH"], "a") as f:
               print(source/"build/bin",file=f)
           PY
@@ -114,7 +114,14 @@ jobs:
           finally {
             $dir = Get-ChildItem $env:TEMP -Directory -Filter 'shortforge-msi-*' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
             if ($dir) {
-              Get-ChildItem $dir.FullName -Recurse -Filter desktop.log | ForEach-Object { Get-Content $_.FullName -Tail 10 }
+              Get-ChildItem $dir.FullName -Recurse -Filter desktop.log | ForEach-Object { Get-Content $_.FullName -Tail 12 }
+            }
+            $state = Join-Path $env:LOCALAPPDATA 'ShortForge\desktop'
+            if (Test-Path $state) {
+              Get-ChildItem $state -File | Where-Object { $_.Name -match '\.log$' } | ForEach-Object {
+                Write-Host $_.Name
+                Get-Content $_.FullName -Tail 24
+              }
             }
           }
 

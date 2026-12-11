@@ -18,8 +18,9 @@ from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 from macho import audit
-from package_format import BUNDLE, write_package
+from package_format import BUNDLE, bundle_build_version, write_package
 from toolchain.link import compile_launcher
+from xar_owners import require_clean_owners
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -433,7 +434,7 @@ def build(args, work):
         "CFBundleDisplayName": "ShortForge",
         "CFBundleInfoDictionaryVersion": "6.0",
         "CFBundlePackageType": "APPL",
-        "CFBundleVersion": str(args.release),
+        "CFBundleVersion": bundle_build_version(public["version"], args.release),
         "CFBundleShortVersionString": public["version"],
         "CFBundleIconFile": "ShortForge.icns",
         "LSMinimumSystemVersion": minimum,
@@ -496,6 +497,7 @@ def build(args, work):
                 ["spctl", "--assess", "--type", "install", "--verbose=2", target],
                 check=True,
             )
+        require_clean_owners(target)
         if platform.system() != "Darwin":
             from verify import inspect
 

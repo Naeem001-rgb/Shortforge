@@ -3,13 +3,29 @@
 import gzip
 import os
 import platform
+import re
 from shutil import which
 import stat
 import subprocess
 from xml.etree import ElementTree as ET
 
+from xar_owners import normalize_unsigned
+
 BUNDLE = "io.github.Naeem001-rgb.ShortForge"
 IDENTIFIER = BUNDLE + ".pkg"
+
+
+def bundle_build_version(marketing, release):
+    """Encode the marketing train and its revision in Apple's 4.2.2-digit fields."""
+    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", marketing):
+        raise ValueError("Use a numeric major.minor.patch version for a Mac release")
+    major, minor, patch = map(int, marketing.split("."))
+    train = major * 100 + minor + 1
+    if train > 9999 or minor > 99 or patch > 99 or not 1 <= release <= 99:
+        raise ValueError(
+            "The version does not fit Apple's bundle-build fields (release revisions 1–99)."
+        )
+    return f"{train}.{patch}.{release}"
 
 
 def distribution(path, arch, version, minimum):
@@ -181,9 +197,25 @@ def write_package(
             check=True,
         )
         cmd = ["productbuild", "--distribution", manifest, "--package-path", work]
-        if installer_identity:
-            cmd.extend(["--sign", installer_identity, "--timestamp"])
-        subprocess.run([*cmd, target], check=True)
+        unsigned = target.with_suffix(".unsigned.pkg") if installer_identity else target
+        try:
+            subprocess.run([*cmd, unsigned], check=True)
+            normalize_unsigned(unsigned)
+            if installer_identity:
+                subprocess.run(
+                    [
+                        "productsign",
+                        "--sign",
+                        installer_identity,
+                        "--timestamp",
+                        unsigned,
+                        target,
+                    ],
+                    check=True,
+                )
+        finally:
+            if installer_identity:
+                unsigned.unlink(missing_ok=True)
         return
     if installer_identity:
         raise RuntimeError("Developer ID signing requires a native macOS build.")
@@ -213,7 +245,9 @@ def write_package(
         "bundle",
         id=BUNDLE,
         path="./ShortForge.app",
-        CFBundleVersion=version.rsplit(".", 1)[1],
+        CFBundleVersion=bundle_build_version(
+            version.rsplit(".", 1)[0], int(version.rsplit(".", 1)[1])
+        ),
         CFBundleShortVersionString=version.rsplit(".", 1)[0],
     )
     ET.SubElement(ET.SubElement(info, "upgrade-bundle"), "bundle", id=BUNDLE)
@@ -222,7 +256,15 @@ def write_package(
         component / "PackageInfo", encoding="utf-8", xml_declaration=True
     )
     subprocess.run(
-        ["xar", "--compression=none", "-cf", target, "Distribution", "ShortForge.pkg"],
+        [
+            "xar",
+            "--distribution",
+            "--compression=none",
+            "-cf",
+            target,
+            "Distribution",
+            "ShortForge.pkg",
+        ],
         cwd=work,
         check=True,
     )

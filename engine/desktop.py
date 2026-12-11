@@ -1,13 +1,16 @@
 """Open the installed ShortForge Library from the desktop app menu or Scout."""
 
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from enum import Enum, auto
+import errno
 from http.client import HTTPConnection, HTTPException
 import json
 import os
 import re
 from pathlib import Path
 import secrets
+import socket
 import subprocess
 import sys
 import time
@@ -40,6 +43,8 @@ class RestartNeeded(StartupError):
 
 class Probe(Enum):
     STOPPED = auto()
+    NO_TCP = auto()
+    DENIED = auto()
     STARTING = auto()
     READY = auto()
     UPDATE = auto()
@@ -68,7 +73,12 @@ def probe():
     headers = {"Accept": "application/json"}
     if challenge:
         headers[desktop_platform.CHALLENGE_HEADER] = challenge
+    connected = False
     try:
+        # On Windows a closed loopback port can take longer than 800 ms to
+        # report WSAECONNREFUSED. A connect timeout is not a starting engine.
+        connection.connect()
+        connected = True
         connection.request("GET", "/api/health", headers=headers)
         response = connection.getresponse()
         if (
@@ -115,11 +125,19 @@ def probe():
                 return Probe.DIFFERENT_LIBRARY
             return Probe.READY
         return Probe.OCCUPIED
-    except ConnectionRefusedError:
-        return Probe.STOPPED
     except TimeoutError:
-        return Probe.STARTING
-    except (OSError, HTTPException, ValueError, RecursionError):
+        return Probe.STARTING if connected else Probe.NO_TCP
+    except OSError as exc:
+        if not connected:
+            code = getattr(exc, "winerror", None)
+            if isinstance(exc, ConnectionRefusedError) or code == 10061:
+                return Probe.STOPPED
+            if isinstance(exc, PermissionError) or code in (5, 10013):
+                return Probe.DENIED
+            if code == 10060:
+                return Probe.NO_TCP
+        return Probe.OCCUPIED
+    except (HTTPException, ValueError, RecursionError):
         return Probe.OCCUPIED
     finally:
         connection.close()
@@ -145,11 +163,51 @@ def startup_lock(folder):
         yield handle
 
 
-def start_engine(folder):
+def can_bind_engine_port():
+    # Test only after an inconclusive connect timeout, before spawning a child.
+    # Never navigate to this socket or leave it open during actual engine startup.
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as check:
+        if os.name == "nt":
+            check.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            check.bind((HOST, PORT))
+        except OSError as exc:
+            if exc.errno in (errno.EACCES, errno.EADDRINUSE) or getattr(
+                exc, "winerror", None
+            ) in (10013, 10048):
+                return False
+            raise
+        return True
+
+
+def _startup_note(folder, message):
+    # Include stage names and OS error codes. Process arguments, account data,
+    # environment variables and provider replies do not belong in this file.
+    try:
+        fd = open_state_file(
+            folder / "startup.log", os.O_CREAT | os.O_APPEND | os.O_WRONLY
+        )
+        with os.fdopen(fd, "ab") as output:
+            if os.fstat(fd).st_size > 65536:
+                output.truncate(0)
+            output.write((message + "\n").encode("utf-8", errors="replace"))
+    except (OSError, RuntimeError):
+        pass
+
+
+def _stage(folder, message):
+    _startup_note(
+        folder, datetime.now(timezone.utc).isoformat(timespec="seconds") + " " + message
+    )
+
+
+def start_engine(folder, *, verify_free_port=False):
     log = folder / "engine.log"
     lease_fd = open_state_file(folder / "engine.lock", os.O_CREAT | os.O_RDWR)
     with os.fdopen(lease_fd, "r+b") as lease:
         if not file_lock.try_lock(lease):
+            return None
+        if verify_free_port and not can_bind_engine_port():
             return None
         if log.exists() and not log.is_symlink() and log.stat().st_size >= 1024 * 1024:
             log.replace(log.with_suffix(".previous.log"))
@@ -159,8 +217,11 @@ def start_engine(folder):
                 # Windows byte-range locks belong to the process, not the handle.
                 # The child service acquires its own lease before loading the engine.
                 file_lock.unlock(lease)
+                # pythonw is the interactive host. Use the console interpreter
+                # with hidden console + redirected standard handles for Uvicorn.
+                python = Path(sys.executable).with_name("python.exe")
                 args = [
-                    sys.executable,
+                    str(python),
                     "-IB" if LOADED_DESKTOP_REVISION else "-B",
                     "-m",
                     "engine.desktop_service",
@@ -181,7 +242,7 @@ def start_engine(folder):
                     "engine",
                 ]
                 options = {"start_new_session": True, "pass_fds": (lease.fileno(),)}
-            return subprocess.Popen(
+            child = subprocess.Popen(
                 args,
                 cwd=ROOT,
                 stdin=subprocess.DEVNULL,
@@ -189,6 +250,10 @@ def start_engine(folder):
                 stderr=subprocess.STDOUT,
                 **options,
             )
+            _stage(
+                folder, f"Started {Path(args[0]).name} engine child pid={child.pid}."
+            )
+            return child
 
 
 def ensure_ready(folder, interactive=True):
@@ -197,10 +262,18 @@ def ensure_ready(folder, interactive=True):
     next_migration_check = started + min(2, START_SECONDS / 2)
     notified = False
     child = None
+    previous_status = None
     while True:
         status = probe()
+        if status is not previous_status:
+            _stage(folder, "Loopback readiness: " + status.name)
+            previous_status = status
         if status is Probe.READY:
             return
+        if status is Probe.DENIED:
+            raise StartupError(
+                "ShortForge was denied access to its local address on port 8787. Check whether your computer’s network protection allows ShortForge, then open it again."
+            )
         if status is Probe.DIFFERENT_LIBRARY:
             raise RestartNeeded(
                 "Your library selection has been saved. Finish your work in the open library, then restart your computer and open ShortForge to use the selected library."
@@ -218,11 +291,14 @@ def ensure_ready(folder, interactive=True):
         if child is not None and child.poll() == ALREADY_STARTING:
             child = None
         if child is not None and child.poll() is not None:
+            _stage(folder, f"Engine child exited with status {child.returncode}.")
             raise StartupError(
                 f"ShortForge could not start. Open it again or share the startup log at {folder / 'engine.log'} with support."
             )
         if status is Probe.STOPPED and child is None:
             child = start_engine(folder)
+        elif status is Probe.NO_TCP and child is None:
+            child = start_engine(folder, verify_free_port=True)
         now = time.monotonic()
         if LOADED_DESKTOP_REVISION and now >= next_migration_check:
             if workspace_migrating():
@@ -252,6 +328,11 @@ def open_library():
 def activate(background=False):
     folder = state_dir()
     with startup_lock(folder) as handle:
+        _stage(
+            folder,
+            "Starting desktop activation"
+            + (" in the background." if background else "."),
+        )
         ensure_ready(folder, interactive=not background)
         if background:
             return
@@ -321,13 +402,7 @@ def report_failure(message, background):
         print(message, file=sys.stderr)
     # Automatic login startup must not leave a hidden process waiting on a modal.
     try:
-        fd = open_state_file(
-            state_dir() / "startup.log", os.O_CREAT | os.O_APPEND | os.O_WRONLY
-        )
-        with os.fdopen(fd, "ab") as output:
-            if os.fstat(fd).st_size > 65536:
-                output.truncate(0)
-            output.write((message + "\n").encode("utf-8", errors="replace"))
+        _startup_note(state_dir(), message)
     except (OSError, RuntimeError):
         pass
 

@@ -96,6 +96,15 @@ def create(prepared, **changes):
     return response.json()
 
 
+def test_missing_editor_has_customer_repair_message(monkeypatch):
+    from engine.core import concat, publishing
+
+    monkeypatch.setattr(concat, "find_binary", lambda: None)
+    with pytest.raises(RuntimeError) as error:
+        publishing._render({})
+    assert str(error.value) == concat.setup_hint()
+
+
 def test_reading_publishing_never_renders_or_posts_and_prefills_local_details(prepared):
     state = (
         prepared["client"]

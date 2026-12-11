@@ -31,15 +31,61 @@ function Invoke-Msi([string]$operation,[string]$item,[string]$step) {
     if ($process.ExitCode -ne 0) { throw "$step returned $($process.ExitCode). See $log" }
 }
 function Stop-TestProcesses {
-    $bin=Join-Path $root 'app\python\pythonw.exe'
+    $bins=@((Join-Path $root 'app\python\python.exe'), (Join-Path $root 'app\python\pythonw.exe'))
     $editor=Join-Path $root 'app\data\runtime\concat\v0.2.8\windows\concat.exe'
+    $entry=Join-Path $root 'ShortForge.exe'
     Get-CimInstance Win32_Process | Where-Object {
-        ($_.ExecutablePath -eq $bin -and $_.CommandLine -match 'engine\.desktop_service') -or $_.ExecutablePath -eq $editor
-    } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        ($_.ExecutablePath -in $bins -and $_.CommandLine -match '(?:^|\s)-m\s+engine\.desktop(?:_service)?(?:\s|$)') -or
+        $_.ExecutablePath -eq $editor -or $_.ExecutablePath -eq $entry
+    } | ForEach-Object {
+        $stopped=Stop-Process -Id $_.ProcessId -Force -PassThru -ErrorAction SilentlyContinue
+        if ($stopped -and -not $stopped.WaitForExit(15000)) { throw 'A disposable ShortForge process did not stop.' }
+    }
+}
+function Write-StartupDiagnostics([string]$python, [string]$stderrPath) {
+    # Only the new test's native stderr, installer paths and fixed event names
+    # are reported. Never dump environment variables, auth state or user data.
+    try {
+        $state=Join-Path $env:LOCALAPPDATA 'ShortForge\desktop'
+        if (Test-Path -LiteralPath $stderrPath) {
+            Get-Content -LiteralPath $stderrPath -Tail 3 | Where-Object {$_ -match '^ShortForge |^Windows could not'} | ForEach-Object {Write-Host "native: $_"}
+        }
+        foreach ($name in @('startup.log','engine.log')) {
+            $p=Join-Path $state $name
+            if (Test-Path -LiteralPath $p) {
+                Write-Host "$name present ($((Get-Item -LiteralPath $p).Length) bytes)"
+                Get-Content -LiteralPath $p -Tail 30 | Where-Object {
+                    $_ -match '^\d{4}-\d\d-\d\dT.* (Starting desktop activation|Loopback readiness:|Started pythonw?\.exe engine child|Engine child exited)' -or
+                    $_ -match '^ShortForge engine:|^INFO:\s+(Started server process|Waiting for application startup|Application startup complete|Uvicorn running)' -or
+                    $_ -match '^ShortForge (was denied|is still starting|could not start|could not finish starting)' -or
+                    $_ -match '^Another app is using ShortForge'
+                } | ForEach-Object {Write-Host "$name> $_"}
+                Get-Content -LiteralPath $p -Tail 60 | ForEach-Object {
+                    if ($_ -match '^([A-Za-z_][\w.]*?(Error|Exception))\b') { Write-Host "$name exception type: $($Matches[1])" }
+                }
+            } else {Write-Host "$name absent"}
+        }
+        $names=@((Join-Path $root 'ShortForge.exe'),(Join-Path $root 'app\python\python.exe'),(Join-Path $root 'app\python\pythonw.exe'))
+        Get-CimInstance Win32_Process | Where-Object {$_.ExecutablePath -in $names} | ForEach-Object {
+            Write-Host "Installed process $($_.Name), pid=$($_.ProcessId), parent=$($_.ParentProcessId)"
+        }
+        Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host "Port 8787 listener pid=$($_.OwningProcess), address=$($_.LocalAddress)"
+        }
+        if (Test-Path -LiteralPath $python) {
+            & $python -IB (Join-Path $PSScriptRoot 'startup_diagnostics.py')
+        }
+    } catch {Write-Host "Startup diagnostics could not finish ($($_.Exception.GetType().Name))."}
 }
 function Check-Program([bool]$save) {
     $exe=Join-Path $root 'ShortForge.exe'
     $python=Join-Path $root 'app\python\python.exe'
+    if ($save) {
+        foreach ($probe in @('native_account_check.py','native_editor_check.py')) {
+            & $python -IB (Join-Path (Split-Path $PSScriptRoot) $probe) --disposable
+            if ($LASTEXITCODE -ne 0) { throw "Installed Windows check $probe failed with $LASTEXITCODE" }
+        }
+    }
     $command=(Get-Item 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Classes\shortforge\shell\open\command').GetValue('')
     if ($command -ne ('"'+$exe+'" "%1"')) { throw 'Unexpected protocol registration' }
     $lnk=Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'ShortForge\ShortForge.lnk'
@@ -48,15 +94,22 @@ function Check-Program([bool]$save) {
     if ($link.TargetPath -ne $exe) { throw 'Wrong Start menu target' }
     # Wait for the desktop entry point itself. Start-Process -Wait also waits
     # for its deliberately long-running engine descendants on Windows.
-    $launcher=Start-Process -FilePath $exe -ArgumentList '--background' -PassThru
-    if (-not $launcher.WaitForExit(15000) -or $launcher.ExitCode -ne 0) {
-        throw 'The installed desktop executable did not start successfully.'
+    $stderrPath=Join-Path $test 'desktop-entry.stderr'
+    try {
+        & $python -IB (Join-Path $PSScriptRoot 'startup_diagnostics.py') --cold-check
+        if ($LASTEXITCODE -ne 0) { throw 'The native cold-start preflight failed.' }
+        $launcher=Start-Process -FilePath $exe -ArgumentList '--background' -PassThru -RedirectStandardError $stderrPath
+        if (-not $launcher.WaitForExit(90000)) { throw 'The installed desktop entry did not complete within 90 seconds.' }
+        if ($launcher.ExitCode -ne 0) { throw "The installed desktop entry returned $($launcher.ExitCode)." }
+        $arguments=@('-IB',(Join-Path $PSScriptRoot 'check_runtime.py'),'--workspace',$workspace)
+        if ($save) {$arguments += '--save'}
+        if ($OpenStudio) {$arguments += '--open-studio'}
+        & $python @arguments
+        if ($LASTEXITCODE -ne 0) { throw "Installed runtime check failed with $LASTEXITCODE" }
+    } catch {
+        Write-StartupDiagnostics $python $stderrPath
+        throw
     }
-    $arguments=@('-IB',(Join-Path $PSScriptRoot 'check_runtime.py'),'--workspace',$workspace)
-    if ($save) {$arguments += '--save'}
-    if ($OpenStudio) {$arguments += '--open-studio'}
-    & $python @arguments
-    if ($LASTEXITCODE -ne 0) { throw "Installed runtime check failed with $LASTEXITCODE" }
 }
 try {
     if ($before) {

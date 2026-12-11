@@ -450,7 +450,11 @@ def _repair_publications(database, files, relative_db, source, destination, stag
 def _snapshot(source, destination, stage):
     folders, files = _inventory(source)
     for folder in folders:
-        (stage / folder).mkdir(mode=0o700, parents=True, exist_ok=True)
+        # The outer staging root is private. On Windows, inner directories
+        # must inherit its DACL so future editor grants reach restored projects.
+        (stage / folder).mkdir(
+            mode=0o777 if os.name == "nt" else 0o700, parents=True, exist_ok=True
+        )
     with ExitStack() as opened:
         databases = []
         libraries = []
@@ -464,9 +468,30 @@ def _snapshot(source, destination, stage):
                     raise RuntimeError(
                         f"ShortForge could not migrate the library link {relative}. The original library is intact."
                     )
-                copied.symlink_to(
-                    os.path.relpath(stage / link.relative_to(source), copied.parent)
-                )
+                try:
+                    copied.symlink_to(
+                        os.path.relpath(
+                            stage / link.relative_to(source), copied.parent
+                        ),
+                        target_is_directory=link.is_dir(),
+                    )
+                except OSError as exc:
+                    if os.name != "nt" or getattr(exc, "winerror", None) != 1314:
+                        raise
+                    # Standard Windows accounts can copy a verified internal
+                    # file or create a directory junction without symlink rights.
+                    if link.is_file():
+                        shutil.copy2(link, copied)
+                    elif link.is_dir():
+                        import _winapi
+
+                        _winapi.CreateJunction(
+                            str(destination / link.relative_to(source)), str(copied)
+                        )
+                    else:
+                        raise RuntimeError(
+                            f"Could not restore a missing library link: {relative}"
+                        ) from exc
             elif original.suffix == ".db":
                 reader = opened.enter_context(
                     closing(sqlite3.connect(original.as_uri() + "?mode=ro", uri=True))
@@ -485,7 +510,13 @@ def _snapshot(source, destination, stage):
                         )
                 copied.chmod(0o600)
             elif original.is_file():
-                shutil.copy2(original, copied)
+                if os.name == "nt":
+                    # Avoid importing an owner-protected Windows source DACL.
+                    with original.open("rb") as src, copied.open("xb") as dst:
+                        shutil.copyfileobj(src, dst, 1024 * 1024)
+                    shutil.copystat(original, copied)
+                else:
+                    shutil.copy2(original, copied)
                 if original.name == "concat.json" and ("concat", "projects") in zip(
                     relative.parts, relative.parts[1:]
                 ):

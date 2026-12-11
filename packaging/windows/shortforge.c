@@ -9,8 +9,20 @@
 #include <wchar.h>
 #include <strsafe.h>
 
+static int background;
 static int explain(const wchar_t *message) {
-    MessageBoxW(NULL, message, L"ShortForge", MB_OK | MB_ICONERROR);
+    OutputDebugStringW(message);
+    HANDLE error = GetStdHandle(STD_ERROR_HANDLE);
+    if (error && error != INVALID_HANDLE_VALUE) {
+        char utf8[1024];
+        int length = WideCharToMultiByte(CP_UTF8, 0, message, -1, utf8, sizeof(utf8), NULL, NULL);
+        DWORD written;
+        if (length > 1) {
+            WriteFile(error, utf8, (DWORD)length-1, &written, NULL);
+            WriteFile(error, "\r\n", 2, &written, NULL);
+        }
+    }
+    if (!background) MessageBoxW(NULL, message, L"ShortForge", MB_OK | MB_ICONERROR);
     return 1;
 }
 
@@ -29,6 +41,7 @@ int WINAPI wWinMain(HINSTANCE module, HINSTANCE prev, wchar_t *cmd, int show) {
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv || argc < 1 || argc > 2 || (argc == 2 && !accepted(argv[1])))
         return explain(L"Open ShortForge from Start, or choose Library in ShortForge Scout.");
+    background = argc == 2 && !wcscmp(argv[1], L"--background");
     DWORD size = GetModuleFileNameW(NULL, exe, ARRAYSIZE(exe));
     if (!size || size >= ARRAYSIZE(exe) || !SetEnvironmentVariableW(L"SHORTFORGE_DESKTOP_EXECUTABLE", exe))
         return explain(L"Windows could not locate ShortForge. Reinstall the desktop app.");
@@ -45,9 +58,20 @@ int WINAPI wWinMain(HINSTANCE module, HINSTANCE prev, wchar_t *cmd, int show) {
     LocalFree(argv);
     STARTUPINFOW startup = {0}; startup.cb = sizeof(startup);
     PROCESS_INFORMATION process = {0};
-    if (!CreateProcessW(python, args, NULL, NULL, FALSE, 0, NULL, app, &startup, &process))
-        return explain(L"ShortForge could not start its installed engine. Choose Repair in Windows Installer.");
+    if (!CreateProcessW(python, args, NULL, NULL, FALSE, 0, NULL, app, &startup, &process)) {
+        DWORD code = GetLastError();
+        wchar_t message[256];
+        StringCchPrintfW(message, ARRAYSIZE(message), L"ShortForge could not start its installed runtime (Windows error %lu). Choose Repair in Windows Installer.", code);
+        return explain(message);
+    }
     CloseHandle(process.hThread);
+    /* The desktop coordinator exits once the independent engine is ready.
+       Waiting for it makes a launch failure observable without waiting for the engine. */
+    DWORD code;
+    if (WaitForSingleObject(process.hProcess, INFINITE) != WAIT_OBJECT_0 || !GetExitCodeProcess(process.hProcess, &code)) {
+        CloseHandle(process.hProcess);
+        return explain(L"Windows could not verify that ShortForge started. Try opening the app again.");
+    }
     CloseHandle(process.hProcess);
-    return 0;
+    return (int)code;
 }

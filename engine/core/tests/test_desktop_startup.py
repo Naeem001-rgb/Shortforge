@@ -312,3 +312,67 @@ def test_missing_native_tool_help_matches_installation(tmp_path, monkeypatch):
     assert "npm start" in concat.setup_hint()
     (tmp_path / "desktop-release.json").write_text("{}")
     assert "desktop package" in concat.setup_hint() and "npm" not in concat.setup_hint()
+
+
+def test_connect_deadline_and_slow_http_listener_have_distinct_startup_states(
+    monkeypatch,
+):
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def connect(self):
+            raise TimeoutError()
+
+        def request(self, *a, **kw):
+            pass
+
+        def getresponse(self):
+            raise TimeoutError()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(desktop, "HTTPConnection", Connection)
+    assert desktop.probe() is desktop.Probe.NO_TCP
+    monkeypatch.setattr(Connection, "connect", lambda self: None)
+    assert desktop.probe() is desktop.Probe.STARTING
+
+    def denied(self):
+        raise PermissionError("fixture")
+
+    monkeypatch.setattr(Connection, "connect", denied)
+    assert desktop.probe() is desktop.Probe.DENIED
+
+
+def test_inconclusive_connect_timeout_starts_one_child_after_checking_kernel_port(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    statuses = iter((desktop.Probe.NO_TCP, desktop.Probe.NO_TCP, desktop.Probe.READY))
+    monkeypatch.setattr(desktop, "probe", lambda: next(statuses))
+    launches = []
+
+    def launch(folder, *, verify_free_port=False):
+        launches.append((folder, verify_free_port))
+        return SimpleNamespace(poll=lambda: None)
+
+    monkeypatch.setattr(desktop, "start_engine", launch)
+    desktop.ensure_ready(tmp_path)
+    assert launches == [(tmp_path, True)]
+
+
+def test_bind_check_never_spawns_over_an_existing_listener(tmp_path, monkeypatch):
+    import socket
+
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        monkeypatch.setattr(desktop, "PORT", listener.getsockname()[1])
+        assert not desktop.can_bind_engine_port()
+        monkeypatch.setattr(
+            desktop.subprocess, "Popen", lambda *a, **k: pytest.fail("Unexpected child")
+        )
+        assert desktop.start_engine(tmp_path, verify_free_port=True) is None
+    assert desktop.can_bind_engine_port()

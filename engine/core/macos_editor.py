@@ -2,7 +2,12 @@
 
 from pathlib import Path
 
-from engine.installation import MARKER, desktop_library_roots
+from engine.installation import (
+    MARKER,
+    desktop_library_roots,
+    user_data_base,
+    user_config_base,
+)
 from . import db
 from .private_storage import key_directory
 
@@ -24,6 +29,10 @@ def offline_command(command, app_root):
     private = {
         app_root / ".env",
         key_directory(),
+        Path.home() / ".local/share/ShortForge/private-keys",
+        Path.home() / "Library/Keychains",
+        user_data_base() / "desktop",
+        user_config_base(),
         db.DATA_DIR / "security",
         db.DATA_DIR / MARKER,
         workspace / "security",

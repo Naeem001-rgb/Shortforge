@@ -132,3 +132,62 @@ def test_cross_bom_lists_hidden_dependencies_and_exact_file_checksums(tmp_path):
         checksum,
     ]
     assert entries["./ShortForge.app/linked"][-1] == ".dylibs/media.dylib"
+
+
+def test_apple_build_numbers_order_marketing_and_revisions():
+    from package_format import bundle_build_version
+
+    builds = [
+        ("0.2.0", 1),
+        ("0.2.0", 99),
+        ("0.2.1", 1),
+        ("0.3.0", 1),
+        ("0.99.99", 99),
+        ("1.0.0", 1),
+    ]
+    numbers = [
+        tuple(map(int, bundle_build_version(ver, rev).split(".")))
+        for ver, rev in builds
+    ]
+    assert numbers == sorted(set(numbers))
+    assert all(1 <= a <= 9999 and b <= 99 and c <= 99 for a, b, c in numbers)
+    for ver, rev in [
+        ("0.2.0", 100),
+        ("0.100.0", 1),
+        ("0.2.0-preview", 1),
+        ("1.2.3", 0),
+    ]:
+        with pytest.raises(ValueError):
+            bundle_build_version(ver, rev)
+
+
+def test_xar_ownership_normalized_without_changing_payload(tmp_path):
+    import hashlib
+    import zlib
+    from xar_owners import HEADER, normalize_unsigned, require_clean_owners
+
+    payload = b"component payload proof"
+    tree = ET.fromstring(
+        '<xar><toc><checksum style="sha1"><offset>0</offset><size>20</size></checksum><file><name>ShortForge.pkg</name><uid>1234</uid><gid>1234</gid><user>fixture-builder</user><group>fixture-builders</group><uname>fixture-builder</uname><gname>fixture-builders</gname><type>directory</type><file><name>Payload</name><uid>1234</uid><data><offset>20</offset></data></file></file></toc></xar>'
+    )
+    xml = ET.tostring(tree, encoding="utf-8", xml_declaration=True)
+    packed = zlib.compress(xml)
+    path = tmp_path / "fixture.xar"
+    path.write_bytes(
+        HEADER.pack(b"xar!", HEADER.size, 1, len(packed), len(xml), 1)
+        + packed
+        + hashlib.sha1(packed).digest()
+        + payload
+    )
+    with pytest.raises(ValueError, match="ownership"):
+        require_clean_owners(path)
+    normalize_unsigned(path)
+    require_clean_owners(path)
+    final = path.read_bytes()
+    magic, head, ver, packed_size, xml_size, algorithm = HEADER.unpack_from(final)
+    rebuilt = final[head : head + packed_size]
+    assert len(zlib.decompress(rebuilt)) == xml_size
+    assert b"fixture-build" not in zlib.decompress(rebuilt)
+    assert final[head + packed_size :] == hashlib.sha1(rebuilt).digest() + payload
+    normalize_unsigned(path)
+    assert path.read_bytes() == final

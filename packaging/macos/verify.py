@@ -14,7 +14,8 @@ import struct
 from xml.etree import ElementTree as ET
 import zlib
 
-from package_format import BUNDLE, IDENTIFIER
+from package_format import BUNDLE, IDENTIFIER, bundle_build_version
+from xar_owners import noncanonical_owners
 
 
 def bill_of_materials(raw):
@@ -124,6 +125,10 @@ def inspect(path, arch):
         if len(raw) != raw_size:
             raise ValueError("Invalid XAR contents")
         toc = ET.fromstring(raw).find("toc")
+        if noncanonical_owners(toc):
+            raise ValueError(
+                "Build-machine ownership is present in the Installer envelope"
+            )
         base = header + compressed
         checksum = toc.find("checksum")
         if checksum is not None:
@@ -298,6 +303,14 @@ def inspect(path, arch):
         "scout_extension_id",
     } or not public["supabase_publishable_key"].startswith("sb_publishable_"):
         raise ValueError("Unexpected release configuration")
+    expected_build = bundle_build_version(public["version"], int(public["release"]))
+    receipt_bundle = info.find("bundle-version/bundle")
+    if (
+        plist["CFBundleVersion"] != expected_build
+        or receipt_bundle.get("CFBundleVersion") != expected_build
+        or plist["CFBundleShortVersionString"] != public["version"]
+    ):
+        raise ValueError("App and package receipt build versions disagree")
     if any(
         name.endswith(("/.env", "/shortforge.db"))
         or name.startswith(app + "data/accounts/")
@@ -313,6 +326,8 @@ def inspect(path, arch):
         "version": info.get("version"),
         "bom_paths_verified": len(bom),
         "public_configuration": True,
+        "builder_ownership_clean": True,
+        "bundle_build": expected_build,
         "critical_executables": 5,
         "macho_images_in_archive": len(machine_images),
     }
