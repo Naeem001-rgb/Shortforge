@@ -45,7 +45,7 @@ cleanup() {
 }
 trap cleanup EXIT
 /usr/bin/plutil -lint "$app/Contents/Info.plist"
-/usr/bin/lipo -verify_arch "$arch" "$app/Contents/MacOS/ShortForge"
+/usr/bin/lipo "$app/Contents/MacOS/ShortForge" -verify_arch "$arch"
 "$py" -I -B - <<'PY'
 import sys
 from pathlib import Path

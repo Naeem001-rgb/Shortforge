@@ -1,5 +1,6 @@
 """Exercise an installed editor's actual OS sandbox against disposable local fixtures."""
 
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
@@ -37,8 +38,9 @@ def check(root):
 
     source = root / "previous" / "data"
     source.mkdir(parents=True)
-    with sqlite3.connect(source / "shortforge.db") as conn:
+    with closing(sqlite3.connect(source / "shortforge.db")) as conn:
         conn.execute("create table clips(id text primary key, title text)")
+        conn.commit()
     original = source / "concat/projects/fixture/edit"
     original.mkdir(mode=0o700, parents=True)
     (original / "timeline.txt").write_text("saved edit", encoding="utf-8")
