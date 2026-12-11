@@ -39,7 +39,7 @@ def public_clip(clip: dict) -> dict:
 
 def cache_path(clip_id: str) -> Path:
     name = hashlib.sha256(clip_id.encode()).hexdigest()
-    return db.DATA_DIR / "clip-thumbnails" / f"{name}.jpg"
+    return db.workspace_dir() / "clip-thumbnails" / f"{name}.jpg"
 
 
 def remote_thumbnail(clip: dict) -> str:

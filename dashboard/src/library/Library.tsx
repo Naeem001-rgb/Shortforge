@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { WorkspaceOwner } from "../account/context";
 import {
   Archive,
   ArrowRight,
@@ -103,6 +105,7 @@ export function LibraryPage({
   onScout: () => void;
   onOpen: (id: string) => void;
 }) {
+  const accountOwner = useContext(WorkspaceOwner);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [license, setLicense] = useState("all");
@@ -526,7 +529,11 @@ export function LibraryPage({
             <div className="library-no-results">
               <CloudOff size={30} strokeWidth={1.4} aria-hidden="true" />
               <h2>Your library is unavailable.</h2>
-              <p>Reconnect the local engine to load your saved videos.</p>
+              <p>
+                {accountOwner
+                  ? "Your saved videos will appear when your library reconnects."
+                  : "Reconnect the local engine to load your saved videos."}
+              </p>
               <button className="button secondary" onClick={refresh}>
                 Try again <ArrowRight size={16} />
               </button>
@@ -551,7 +558,10 @@ export function LibraryPage({
                   </button>
                 </div>
                 <span className="library-local-note">
-                  <ShieldCheck size={13} /> Saved on your device
+                  <ShieldCheck size={13} />{" "}
+                  {accountOwner
+                    ? "Private to your account"
+                    : "Saved on your device"}
                 </span>
               </div>
             ) : (
@@ -721,7 +731,8 @@ export function LibraryPage({
           )}
           {!unavailable && (
             <span>
-              <ShieldCheck size={13} /> Saved locally
+              <ShieldCheck size={13} />{" "}
+              {accountOwner ? "Synced library" : "Saved locally"}
             </span>
           )}
         </div>
@@ -796,6 +807,7 @@ export function ImportDialog({
   onClose: () => void;
   onImported: () => void;
 }) {
+  const uploadLimit = useContext(WorkspaceOwner) ? 50 : 500;
   const [tab, setTab] = useState("link");
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
@@ -830,8 +842,8 @@ export function ImportDialog({
         });
       } else {
         if (!file) throw new Error("Choose a video file first.");
-        if (file.size > 500 * 1024 * 1024)
-          throw new Error("Please use a video smaller than 500 MB.");
+        if (file.size > uploadLimit * 1024 * 1024)
+          throw new Error(`Choose a video of ${uploadLimit} MiB or less.`);
         const body = new FormData();
         body.append("file", file);
         if (title) body.append("title", title);
@@ -899,7 +911,9 @@ export function ImportDialog({
           >
             <Upload size={28} />
             <strong>{file ? file.name : "Drop a video here, or browse"}</strong>
-            <span>Your own or authorized footage · up to 500 MB</span>
+            <span>
+              Your own or authorized footage · up to {uploadLimit} MiB
+            </span>
           </button>
         </>
       )}
@@ -939,6 +953,8 @@ function ClipDetail({
   refresh: () => void;
   onOpen: () => void;
 }) {
+  const owner = useContext(WorkspaceOwner);
+  const [downloading, setDownloading] = useState(false);
   const [note, setNote] = useState(clip.permission_note || "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1085,6 +1101,34 @@ function ClipDetail({
           )}{" "}
           {clip.workflow_status === "archived" ? "Restore" : "Archive"}
         </button>
+        {owner && clip.discovery_mode === "upload" && (
+          <button
+            className="button secondary"
+            disabled={downloading}
+            onClick={async () => {
+              setDownloading(true);
+              setError("");
+              try {
+                const { url } = await post<{ url: string }>(
+                  `/clips/${clip.id}/source-link`,
+                );
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = clip.title;
+                link.target = "_blank";
+                link.rel = "noopener";
+                link.click();
+              } catch (cause) {
+                setError((cause as Error).message);
+              } finally {
+                setDownloading(false);
+              }
+            }}
+          >
+            <Download size={16} />
+            {downloading ? "Getting footage…" : "Download footage"}
+          </button>
+        )}
         <button className="button primary" onClick={onOpen}>
           Edit in Studio <ArrowUpRight size={16} />
         </button>

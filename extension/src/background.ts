@@ -9,14 +9,47 @@ import {
 import { matchesCandidate } from "./parsers";
 
 import { canonicalSourceUrl, candidateIdFromUrl, isScoutUrl } from "./sources";
-import { connectCode, engineFetch } from "../../shared/engine-client";
+import {
+  saveBrowserSession,
+  engineFetch,
+  SCOUT_OWNER_KEY,
+} from "../../shared/engine-client";
 
 let state: ScoutState;
 let serial: Promise<unknown> = Promise.resolve();
+let stateOwner = "local";
+const stateKey = () =>
+  stateOwner === "local" ? "scout" : "scout:" + stateOwner;
 async function load() {
-  if (!state) {
-    const stored = await chrome.storage.local.get("scout");
-    state = { ...initialState(), ...stored.scout };
+  const marker = (await chrome.storage.local.get(SCOUT_OWNER_KEY))[
+    SCOUT_OWNER_KEY
+  ];
+  let owner = "signed-out";
+  if (marker && marker !== "signed-out") {
+    try {
+      const response = await engineFetch("/api/security/account", {
+        signal: AbortSignal.timeout(3000),
+      });
+      if (response.ok) {
+        const account = await response.json();
+        owner =
+          account.user?.id ||
+          (account.local_authenticated ? "local" : "signed-out");
+      }
+    } catch {
+      /* Never display or send another account's saved queue offline. */
+    }
+  }
+  if (!state || owner !== stateOwner) {
+    if (state?.status === "running" && owner !== stateOwner) {
+      state.status = "paused";
+      state.reason = "Account changed. Resume Scout after signing back in.";
+      await save();
+    }
+    stateOwner = owner;
+    const key = stateKey();
+    const stored = await chrome.storage.local.get(key);
+    state = { ...initialState(), ...stored[key] };
     state.settings = { ...DEFAULTS, ...state.settings };
     // Only Auto has a separate phase. Explicit choices always win over a
     // stale phase saved by an older extension worker.
@@ -68,7 +101,7 @@ let badgeColor: string | undefined;
 let badgeText: string | undefined;
 async function save() {
   await syncTabProtection();
-  await chrome.storage.local.set({ scout: state });
+  await chrome.storage.local.set({ [stateKey()]: state });
   const color = state.status === "paused" ? "#946600" : "#006EDC";
   const text = state.matched ? String(state.matched) : "";
   if (color !== badgeColor) {
@@ -85,7 +118,10 @@ async function api(path: string, body?: object) {
   try {
     response = await engineFetch(`/api${path}`, {
       method: body ? "POST" : "GET",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-ShortForge-Account": stateOwner,
+      },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(5000),
     });
@@ -414,6 +450,8 @@ async function handle(
 ): Promise<unknown> {
   await load();
   if (message.type === "state") return { state };
+  if (stateOwner === "signed-out")
+    throw new Error("Open Library and sign in to use Scout.");
   if (
     ["prepareScan", "captionStatus", "scan", "problem", "exhausted"].includes(
       String(message.type),
@@ -756,7 +794,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create("retry-pending", { periodInMinutes: 1 });
 });
-// Only our dashboard can deliver the one-use grant minted for this extension.
+// Only the local dashboard can deliver a session bound to this extension.
 // Content scripts never receive a credential or access to this storage key.
 void chrome.storage.local.setAccessLevel?.({ accessLevel: "TRUSTED_CONTEXTS" });
 chrome.runtime.onMessageExternal?.addListener((message, sender, respond) => {
@@ -774,11 +812,14 @@ chrome.runtime.onMessageExternal?.addListener((message, sender, respond) => {
       "http://127.0.0.1:5173",
       "http://localhost:5173",
     ].includes(origin) ||
-    message?.type !== "connect-engine" ||
-    typeof message.code !== "string"
+    message?.type !== "shortforge-account-session" ||
+    typeof message.session !== "string" ||
+    !/^[A-Za-z0-9_-]{43}$/.test(message.session) ||
+    typeof message.owner !== "string" ||
+    !/^(local|[0-9a-f-]{36})$/.test(message.owner)
   )
     return;
-  connectCode(message.code).then(
+  saveBrowserSession(message.session, message.owner).then(
     () => respond({ connected: true }),
     () =>
       respond({

@@ -27,6 +27,10 @@ export default defineConfig({
       port: 8788,
       reuseExistingServer: false,
       env: {
+        SHORTFORGE_LOCAL_ONLY: "1",
+        SHORTFORGE_LOCAL_PASSWORD: "shortforge-browser-test",
+        SUPABASE_URL: "",
+        SUPABASE_PUBLISHABLE_KEY: "",
         SHORTFORGE_DATA_DIR: dataDirectory,
         SHORTFORGE_PRIVATE_KEYS_DIR: dataDirectory + "-keys",
         SHORTFORGE_KEY_STORAGE: "file",

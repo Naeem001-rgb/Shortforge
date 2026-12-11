@@ -1,0 +1,283 @@
+[
+  {
+    "file": "annotated_doc-0.0.5-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/3e/30/e900b21425a860e195f32e37657aa1f7c7f2b1bfb26f03ca209b90933c06/annotated_doc-0.0.5-py3-none-any.whl",
+    "sha256": "117bac03a25ede5df5440e855b32d556049ca169ead221505badf432fed4b101",
+    "bytes": 5302,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "annotated_types-0.8.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+    "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+    "bytes": 13427,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "anyio-4.15.1-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/12/b8/4bd346e22b28902df4d651910f5242c28d84e4a5c2435ca5c3f797ed7e2e/anyio-4.15.1-py3-none-any.whl",
+    "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+    "bytes": 132079,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "certifi-2026.10.23-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl",
+    "sha256": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+    "bytes": 135082,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "cffi-2.1.1-cp315-cp315-macosx_10_15_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/1b/8a/af668013284634733f02d683458a0728739c7d6ddb5e14cb0c20832266fe/cffi-2.1.1-cp315-cp315-macosx_10_15_x86_64.whl",
+    "sha256": "fb92203a88b3d3053034db775110081c49d28be6551923805e039924093761e4",
+    "bytes": 184933,
+    "architectures": [
+      "x86_64"
+    ]
+  },
+  {
+    "file": "cffi-2.1.1-cp315-cp315-macosx_11_0_arm64.whl",
+    "url": "https://files.pythonhosted.org/packages/0c/75/2f5207ff6d1a613133b23a5203cc0c2a628313b5eb3974d7956ae3c57950/cffi-2.1.1-cp315-cp315-macosx_11_0_arm64.whl",
+    "sha256": "2ae64be792b8966f2c69538199728b290e34726562896df1e5dc8ffd8d8188e8",
+    "bytes": 185002,
+    "architectures": [
+      "arm64"
+    ]
+  },
+  {
+    "file": "click-8.5.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+    "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+    "bytes": 125251,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "cryptography-50.0.2-cp315-abi3.abi3t-macosx_11_0_arm64.whl",
+    "url": "https://files.pythonhosted.org/packages/2d/49/93f6a6e7a87c9aa68d44d3e1cdb5fe8f60c90d5d2f46acae9a56892816b8/cryptography-50.0.2-cp315-abi3.abi3t-macosx_11_0_arm64.whl",
+    "sha256": "edc3342adf8f697fc5f59c887a304356f147b397809440ed64e2fa6af2f50f37",
+    "bytes": 4133708,
+    "architectures": [
+      "arm64"
+    ]
+  },
+  {
+    "file": "fastapi-0.141.1-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/cb/03/10388a42375ee7e4ac9b94eb2c5c569c8b5795e377e701c9ac3ad63de890/fastapi-0.141.1-py3-none-any.whl",
+    "sha256": "bfb91aa2d334c61cb35ba9a116fc123b3d3df31640b801cf57a7a78ec3f603b3",
+    "bytes": 131954,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "h11-0.16.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+    "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+    "bytes": 37515,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "httpcore-1.0.9-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl",
+    "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+    "bytes": 78784,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "httpx-0.28.1-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl",
+    "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+    "bytes": 73517,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "idna-3.20-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+    "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+    "bytes": 69583,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "imageio_ffmpeg-0.7.0-py3-none-macosx_10_9_intel.macosx_10_9_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/f1/ef/e006996ba8735c1605b05fc931b7b49297cbdf11603259701bd0d62e17e1/imageio_ffmpeg-0.7.0-py3-none-macosx_10_9_intel.macosx_10_9_x86_64.whl",
+    "sha256": "fafa399433b571e8963471487cd7a7bb3ee7b532af42e6342145add6379f479b",
+    "bytes": 24933149,
+    "architectures": [
+      "x86_64"
+    ]
+  },
+  {
+    "file": "imageio_ffmpeg-0.7.0-py3-none-macosx_11_0_arm64.whl",
+    "url": "https://files.pythonhosted.org/packages/24/d3/be06b86c75acc49113aaf869b8c3d1e721ee01e1d1d7fa12cfc7d9708ea3/imageio_ffmpeg-0.7.0-py3-none-macosx_11_0_arm64.whl",
+    "sha256": "5cb5c37d3c19aa8e7cd95b9f4833e6a3d9fd33e4b1d126a42995b14aef9fef02",
+    "bytes": 21114068,
+    "architectures": [
+      "arm64"
+    ]
+  },
+  {
+    "file": "pillow-13.0.0-cp315-cp315-macosx_10_15_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/ce/2b/00b5c3b401df538b5dbe311d3899730fae5ba1e21cb8b80a128887ac6747/pillow-13.0.0-cp315-cp315-macosx_10_15_x86_64.whl",
+    "sha256": "20722cd5375533ad754053363a80b8fb30c79d37930a6f7228030e237ce3bd5d",
+    "bytes": 5572292,
+    "architectures": [
+      "x86_64"
+    ]
+  },
+  {
+    "file": "pillow-13.0.0-cp315-cp315-macosx_11_0_arm64.whl",
+    "url": "https://files.pythonhosted.org/packages/72/f5/a6b0610f946e9b54ae888ba7ad29d6e2f8d9b11f69e212d70416b7186c09/pillow-13.0.0-cp315-cp315-macosx_11_0_arm64.whl",
+    "sha256": "04a63720f79e22fd54d897c233a68314c50ca0603360f54ce2bd5db8f0f43782",
+    "bytes": 4852222,
+    "architectures": [
+      "arm64"
+    ]
+  },
+  {
+    "file": "pip-26.2.2-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/3f/06/3e4420302363fbb71be3c7f35ce042f54bfca330e3e66b3a2e3c4cca579f/pip-26.2.2-py3-none-any.whl",
+    "sha256": "fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70",
+    "bytes": 1819850,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "pycparser-3.12-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+    "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+    "bytes": 62600,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "pydantic-2.14.3-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/72/b8/b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947/pydantic-2.14.3-py3-none-any.whl",
+    "sha256": "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8",
+    "bytes": 494071,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "pydantic_core-2.50.4-cp315-cp315-macosx_10_12_x86_64.whl",
+    "url": "https://files.pythonhosted.org/packages/6d/9f/e6673535165d965a11c1d5339f53995f90234019827eaecb41a57e6e463d/pydantic_core-2.50.4-cp315-cp315-macosx_10_12_x86_64.whl",
+    "sha256": "7ac2769a7ddd661e07e26c12220adc31b17014c48234b2a5a88993b8d4109e09",
+    "bytes": 2241950,
+    "architectures": [
+      "x86_64"
+    ]
+  },
+  {
+    "file": "pydantic_core-2.50.4-cp315-cp315-macosx_11_0_arm64.whl",
+    "url": "https://files.pythonhosted.org/packages/6f/02/65951efadbf7826e6a270843f97e3da2ef726de2b6d9cd7c5dfa4c48807e/pydantic_core-2.50.4-cp315-cp315-macosx_11_0_arm64.whl",
+    "sha256": "930ad463d3fb7a340d323bcc496ec32dae469ec9974c29ff569f19806b6b03b4",
+    "bytes": 2112412,
+    "architectures": [
+      "arm64"
+    ]
+  },
+  {
+    "file": "python_dotenv-1.2.3-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/0d/17/c5c6b53ddc18f297992099b3d9ec16c855c0ccc83263a21fe4d1c625ec6c/python_dotenv-1.2.3-py3-none-any.whl",
+    "sha256": "904552145e8bfed22162c09dab1c2b9b54fefa7b23ba780f4f26ca0316b0f0d9",
+    "bytes": 22780,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "python_multipart-0.0.32-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/e1/04/e8135ebd1ad02c56ec633277529b2602ff99ff634be76cdba5744cf554fd/python_multipart-0.0.32-py3-none-any.whl",
+    "sha256": "ff6d3f776f16878c894e52e107296ffc890e913c611b1a4ec6c44e2821fe2e23",
+    "bytes": 30042,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "starlette-1.7.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/4e/d6/1ec1b290f9e0fb067899b61e1d37a30c923068bad260b216dbe37a7d2967/starlette-1.7.0-py3-none-any.whl",
+    "sha256": "67f8e99895493dd2911a03f11314af6ceebeae4e704bb9f43dfc6a9db151c93e",
+    "bytes": 78980,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "typing_extensions-4.16.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+    "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+    "bytes": 45571,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "typing_inspection-0.4.4-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/67/81/4add07e5172b7ac40d8ed5ff580409a7801a4fe26d529bdd915401dabfbe/typing_inspection-0.4.4-py3-none-any.whl",
+    "sha256": "65b8397ba37ccbce054456aaccddfc91e6e3083c92824df348d96ca832f3f147",
+    "bytes": 14750,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "uvicorn-0.54.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl",
+    "sha256": "505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf",
+    "bytes": 87427,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  },
+  {
+    "file": "yt_dlp-2026.10.26-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/7f/3d/16ea7d5638cf585991f2c5705e8083688dde633d32d0871f2404e0f4d827/yt_dlp-2026.10.26-py3-none-any.whl",
+    "sha256": "a05c5b5d8562f7e8a62f5334348b406af4930d56d3a65f8021d14af0e22339ae",
+    "bytes": 3186201,
+    "architectures": [
+      "arm64",
+      "x86_64"
+    ]
+  }
+]

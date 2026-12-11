@@ -5,6 +5,8 @@ An uncertain final request is always probed before anything can be sent again.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from functools import partial
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -362,7 +364,7 @@ def _schedule_upload(upload_id):
             _UPLOAD_SLOTS.release()
 
     try:
-        _WORKERS.submit(work, upload_id)
+        _WORKERS.submit(partial(copy_context().run, work), upload_id)
     except BaseException:
         _UPLOAD_SLOTS.release()
         raise

@@ -231,6 +231,10 @@
 }
 
 .topbar-profile-label small {
+  max-width: 18ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   display: block;
   margin-top: 1px;
   font-size: 10px;

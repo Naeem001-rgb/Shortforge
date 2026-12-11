@@ -26,7 +26,14 @@ from .sandbox import (
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION = "0.2.8"
-SETUP_HINT = "Restart ShortForge with start.sh or start.bat to finish automatic Concat setup, then try Studio again."
+
+
+def setup_hint():
+    if (ROOT / "desktop-release.json").is_file():
+        return "Install the latest ShortForge desktop package to restore its editing tools, then reopen Studio."
+    return "Restart ShortForge with npm start to finish automatic Concat setup, then try Studio again."
+
+
 JOB_TYPE = "studio-open"
 SOURCE_WAIT_SECONDS = 30 * 60
 router = APIRouter(prefix="/api/studio")
@@ -69,8 +76,11 @@ def find_binary() -> Path | None:
 
 @lru_cache(maxsize=8)
 def binary_version(path: str, modified: int, size: int) -> str:
+    command = [path, "--version"]
+    if os.name == "nt" or platform.system() == "Darwin":
+        command = offline_editor_command(command)
     result = subprocess.run(
-        [path, "--version"],
+        command,
         capture_output=True,
         text=True,
         timeout=10,
@@ -78,10 +88,10 @@ def binary_version(path: str, modified: int, size: int) -> str:
     )
     match = re.search(r"concat (\d+\.\d+\.\d+)", result.stdout)
     if result.returncode or match is None:
-        raise RuntimeError("Concat could not start on this machine. " + SETUP_HINT)
+        raise RuntimeError("Concat could not start on this machine. " + setup_hint())
     version = match[1]
     if tuple(map(int, version.split("."))) < (0, 2, 8):
-        raise RuntimeError("Studio needs Concat 0.2.8 or newer. " + SETUP_HINT)
+        raise RuntimeError("Studio needs Concat 0.2.8 or newer. " + setup_hint())
     return version
 
 
@@ -90,11 +100,13 @@ def capability() -> dict:
         return {
             "available": False,
             "editor": "Concat",
-            "message": "This Concat release needs offline isolation. Install the free bubblewrap package on Linux, then restart ShortForge. A patched native release is required on unsupported platforms.",
+            "message": setup_hint()
+            if (ROOT / "desktop-release.json").is_file()
+            else "This Concat release needs offline isolation. Install the free bubblewrap package on Linux, then restart ShortForge. A patched native release is required on unsupported platforms.",
         }
     binary = find_binary()
     if binary is None:
-        return {"available": False, "editor": "Concat", "message": SETUP_HINT}
+        return {"available": False, "editor": "Concat", "message": setup_hint()}
     try:
         stat = binary.stat()
         version = binary_version(str(binary), stat.st_mtime_ns, stat.st_size)
@@ -120,7 +132,7 @@ def runtime_env() -> dict[str, str]:
 
 def rpc_env() -> dict[str, str]:
     env = runtime_env()
-    env["CONCAT_MCP_ROOTS"] = str(db.DATA_DIR.resolve())
+    env["CONCAT_MCP_ROOTS"] = str(db.workspace_dir().resolve())
     # Preparation uses temporary project folders. Keep those recents and caches
     # out of the desktop editor's own settings and recent-project list.
     root = db.resolve_data_path("concat/automation")
@@ -189,7 +201,15 @@ def prepare_project(
         partial.replace(owned_media)
     finally:
         partial.unlink(missing_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".prepare-", dir=parent))
+    if os.name == "nt":
+        # Inherit the editing tree ACL: Windows treats mkdtemp's 0700 as an
+        # explicit owner-only descriptor which would exclude the offline editor.
+        from uuid import uuid4
+
+        staging = parent / (".prepare-" + uuid4().hex)
+        staging.mkdir()
+    else:
+        staging = Path(tempfile.mkdtemp(prefix=".prepare-", dir=parent))
     staged_project = staging / "edit"
     try:
         with ConcatRPC(binary, rpc_env()) as client:
@@ -270,7 +290,7 @@ def launch_desktop(binary: Path, project: Path | None):
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=subprocess.STDOUT,
-            start_new_session=True,
+            start_new_session=os.name == "posix",
         )
     try:
         code = process.wait(timeout=2)
@@ -289,7 +309,7 @@ def open_job(job_id: str, clip_id: str | None):
         db.update_job(job_id, status="running", progress=5)
         binary = find_binary()
         if binary is None:
-            raise RuntimeError(SETUP_HINT)
+            raise RuntimeError(setup_hint())
         project, created, title = None, False, ""
         if clip_id is not None:
             clip = db.get_clip(clip_id)

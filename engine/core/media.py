@@ -73,6 +73,19 @@ def get_source(clip_id: str) -> tuple[dict, Path]:
             "SELECT * FROM assets WHERE clip_id = ? AND kind = 'source' ORDER BY created_at DESC LIMIT 1",
             (clip_id,),
         ).fetchone()
+    from .accounts import current
+
+    if current.get() and (
+        row is None or not db.resolve_data_path(row["path"]).is_file()
+    ):
+        from .cloud_library import restore_source
+
+        restore_source(clip_id)
+        with db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM assets WHERE clip_id=? AND kind='source' ORDER BY created_at DESC LIMIT 1",
+                (clip_id,),
+            ).fetchone()
     if row is None:
         raise HTTPException(
             400, "Add your own video or download this clip before continuing."
@@ -261,7 +274,7 @@ def download_job(job_id: str, clip_id: str):
         clip = db.require_editable(clip_id)
         _, source_url = canonical_clip_url(clip["url"], clip["video_id"])
         db.update_job(job_id, status="running", progress=1)
-        output = db.DATA_DIR / "downloads" / clip_id / job_id
+        output = db.workspace_dir() / "downloads" / clip_id / job_id
         output.mkdir(parents=True, exist_ok=True)
         last_progress, last_update = -1, 0.0
         started_at = time.monotonic()

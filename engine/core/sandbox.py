@@ -82,6 +82,10 @@ def network_isolation_available() -> bool:
             )
         except (OSError, subprocess.SubprocessError):
             return False
+    if platform.system() == "Windows":
+        from engine import windows_studio
+
+        return windows_studio.supported()
     return platform.system() == "Darwin" and bool(shutil.which("sandbox-exec"))
 
 
@@ -90,13 +94,15 @@ def offline_editor_command(command: list[str]) -> list[str]:
         raise RuntimeError(
             "This Concat release needs offline isolation before it can open safely. On Linux, install the free bubblewrap package and restart ShortForge."
         )
+    if platform.system() == "Windows":
+        from engine import windows_studio
+        from . import db
+
+        return windows_studio.editor_command(command, db.resolve_data_path("concat"))
     if platform.system() == "Darwin":
-        return [
-            "sandbox-exec",
-            "-p",
-            "(version 1) (allow default) (deny network*)",
-            *command,
-        ]
+        from .macos_editor import offline_command
+
+        return offline_command(command, ROOT)
     from . import db
     from .private_storage import key_directory
 
@@ -114,16 +120,46 @@ def offline_editor_command(command: list[str]) -> list[str]:
         str(ROOT),
         str(ROOT),
     ]
-    edits = db.DATA_DIR / "concat"
+    edits = db.workspace_dir() / "concat"
     edits.mkdir(parents=True, exist_ok=True)
+    from engine.installation import desktop_library_roots
+
+    stores, originals = desktop_library_roots(db.DATA_DIR)
+    workspace = db.workspace_dir()
+    hidden_roots = stores | originals
+    if workspace != db.DATA_DIR:
+        hidden_roots.add(db.DATA_DIR)
+    # Hide installed workspaces and preserved checkouts before making only this
+    # account's media visible. Program releases live outside these folders.
+    for path in sorted(hidden_roots, key=lambda p: len(p.parts)):
+        if not any(
+            path != parent and path.is_relative_to(parent) for parent in hidden_roots
+        ):
+            wrapped.extend(["--tmpfs", str(path)])
+    if any(workspace.is_relative_to(path) for path in hidden_roots):
+        wrapped.extend(["--ro-bind", str(workspace), str(workspace)])
+    if workspace == db.DATA_DIR and (workspace / "accounts").is_dir():
+        wrapped.extend(["--tmpfs", str(workspace / "accounts")])
+    for source in originals:
+        old_env = source.parent / ".env"
+        if old_env.is_file():
+            wrapped.extend(["--ro-bind", "/dev/null", str(old_env)])
+    # A source build can keep its verified native executable in an otherwise
+    # private data tree. Expose only this runtime to the editor.
+    native_runtime = ROOT / "data/runtime/concat"
+    if any(native_runtime.is_relative_to(folder) for folder in hidden_roots) and Path(
+        command[0]
+    ).resolve().is_relative_to(native_runtime):
+        wrapped.extend(["--ro-bind", str(native_runtime), str(native_runtime)])
     wrapped.extend(["--bind", str(edits), str(edits)])
     for directory in (db.DATA_DIR / "security", key_directory()):
         if directory.is_dir():
             wrapped.extend(["--tmpfs", str(directory)])
     for path in (
         ROOT / ".env",
+        db.DATA_DIR / ".shortforge-desktop.json",
         *(
-            db.DATA_DIR / name
+            db.workspace_dir() / name
             for name in ("shortforge.db", "shortforge.db-wal", "shortforge.db-shm")
         ),
     ):

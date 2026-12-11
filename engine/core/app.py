@@ -12,7 +12,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from . import db, security
+from . import accounts, db, security
 from .http_security import AccessMiddleware, BodyLimitMiddleware, WorkLimitMiddleware
 from .routes import router
 
@@ -20,16 +20,34 @@ from .routes import router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await run_in_threadpool(security.start_session)
-    with db.connect() as conn:
-        conn.execute(
-            "UPDATE jobs SET status='failed',error='ShortForge restarted before this job finished. Please run it again.' WHERE status IN ('queued','running')"
-        )
     from .youtube_uploads import recover_uploads
     from .publishing import recover_publications, stop_publications
+    from uuid import UUID
 
-    recover_uploads()
-    recover_publications()
-    await run_in_threadpool(db.migrate_secrets)
+    owners = [""] if accounts.local_only() else []
+    for directory in db.accounts_dir().glob("*"):
+        if (
+            directory.is_dir()
+            and not directory.is_symlink()
+            and (directory / "shortforge.db").is_file()
+        ):
+            try:
+                if str(UUID(directory.name)) == directory.name:
+                    owners.append(directory.name)
+            except ValueError:
+                continue
+    for owner in owners:
+        scope = accounts.subject.set(owner)
+        try:
+            with db.connect() as conn:
+                conn.execute(
+                    "UPDATE jobs SET status='failed',error='ShortForge restarted before this job finished. Please run it again.' WHERE status IN ('queued','running')"
+                )
+            recover_uploads()
+            recover_publications()
+            await run_in_threadpool(db.migrate_secrets)
+        finally:
+            accounts.subject.reset(scope)
     try:
         yield
     finally:
@@ -54,8 +72,13 @@ app.add_middleware(
     allow_origin_regex=r"^(?:http://(?:localhost|127\.0\.0\.1|\[::1\])(?::\d{1,5})?|chrome-extension://[a-p]{32})$",
     allow_credentials=False,
     allow_methods=["GET", "HEAD", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization"],
-    expose_headers=["Content-Disposition"],
+    allow_headers=[
+        "Content-Type",
+        "Authorization",
+        "X-ShortForge-Account",
+        accounts.BROWSER_HEADER,
+    ],
+    expose_headers=["Content-Disposition", accounts.BROWSER_HEADER],
 )
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"]
@@ -71,9 +94,10 @@ async def validation_error(request: Request, exc: RequestValidationError):
     return JSONResponse({"detail": "; ".join(details)}, status_code=422)
 
 
-app.include_router(security.router)
+app.include_router(accounts.router)
 app.include_router(router)
 for module_name in (
+    "engine.core.desktop_settings",
     "engine.core.concat",
     "engine.core.publishing",
     "engine.core.youtube_auth",

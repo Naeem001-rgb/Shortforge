@@ -74,7 +74,15 @@ await context.route("http://127.0.0.1:8787/api/**", async (route) => {
   const path = new URL(route.request().url()).pathname.replace("/api", "");
   requested.push(path);
   let json = {};
-  if (path === "/clips") json = { clips: [clip] };
+  if (path === "/security/account")
+    json = {
+      configured: false,
+      local_only: true,
+      local_authenticated: true,
+      user: null,
+      recovery: false,
+    };
+  else if (path === "/clips") json = { clips: [clip] };
   else if (path === "/health")
     json = { status: "ok", tools: {}, version: "test" };
   else if (path === "/youtube/channels")
@@ -118,14 +126,6 @@ try {
     context.serviceWorkers()[0] ||
     (await context.waitForEvent("serviceworker"));
   const id = new URL(worker.url()).hostname;
-  await worker.evaluate(async () => {
-    await chrome.storage.local.set({
-      "shortforge-engine-access": {
-        token: "a".repeat(43),
-        expires_at: Date.now() / 1000 + 3600,
-      },
-    });
-  });
   const page = await context.newPage();
   await context.route("http://127.0.0.1:8787/fixture-return", (route) =>
     route.fulfill({

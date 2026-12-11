@@ -1,8 +1,6 @@
 """Regression tests for real access boundaries, encrypted storage and isolation."""
 
 import json
-import os
-import re
 import socket
 import subprocess
 import sys
@@ -10,11 +8,12 @@ from types import SimpleNamespace
 
 import pytest
 
-from engine.core import db, security, sandbox, media_runtime, youtube_auth
+from engine.core.tests.conftest import unlock_local
+from engine.core import accounts, db, security, sandbox, media_runtime, youtube_auth
 from engine.core.private_storage import PREFIX, key_directory
 
 ORIGIN = "http://127.0.0.1:8787"
-ANONYMOUS = {"Authorization": ""}
+ANONYMOUS = {accounts.BROWSER_HEADER: ""}
 
 
 def saved_media(client):
@@ -34,7 +33,6 @@ def test_anonymous_clients_cannot_read_modify_or_delete_private_data(client):
         "/api/settings",
         f"/api/clips/{clip['id']}",
         f"/api/assets/{asset['id']}",
-        "/api/security/session",
     ):
         assert client.get(url, headers=ANONYMOUS).status_code == 401
     assert (
@@ -68,98 +66,51 @@ def test_unrelated_local_apps_and_extensions_are_not_trusted(client, origin):
     )
 
 
-def test_pairing_requires_a_private_origin_bound_single_use_code(client):
-    code = security.create_pairing(ORIGIN)
-    headers = {**ANONYMOUS, "Origin": ORIGIN}
-    wrong = {**headers, "Origin": "http://localhost:8787"}
+def test_local_password_binds_a_session_to_the_origin_and_logout_revokes_it(client):
     assert (
         client.post(
-            "/api/security/pair", json={"code": code}, headers=wrong
+            "/api/security/account/local",
+            headers={**ANONYMOUS, "Origin": ORIGIN},
+            json={"password": "incorrect"},
         ).status_code
-        == 401
+        == 400
     )
-    response = client.post("/api/security/pair", json={"code": code}, headers=headers)
-    assert response.status_code == 200
-    assert response.headers["cache-control"] == "no-store"
-    access = {"Authorization": "Bearer " + response.json()["token"], "Origin": ORIGIN}
-    assert client.get("/api/clips", headers=access).status_code == 200
+    access = unlock_local(client)
+    assert client.get("/api/settings", headers=access).status_code == 200
     assert (
         client.get(
-            "/api/clips", headers={**access, "Origin": "http://localhost:8787"}
+            "/api/settings", headers={**access, "Origin": "http://localhost:8787"}
         ).status_code
         == 401
     )
     assert (
-        client.post(
-            "/api/security/pair", json={"code": code}, headers=headers
-        ).status_code
-        == 401
+        client.post("/api/security/account/logout", headers=access).status_code == 200
     )
-    assert client.delete("/api/security/session", headers=access).status_code == 200
-    assert client.get("/api/clips", headers=access).status_code == 401
+    assert client.get("/api/settings", headers=access).status_code == 401
     with security.connect() as connection:
-        logged = json.dumps(
-            [tuple(row) for row in connection.execute("SELECT * FROM audit")]
-        )
-        assert code not in logged and response.json()["token"] not in logged
+        audit = str([tuple(row) for row in connection.execute("SELECT * FROM audit")])
+        assert access[accounts.BROWSER_HEADER] not in audit
 
 
-def test_expired_pairing_link_fails_without_revealing_credentials(client):
-    code = security.create_pairing(ORIGIN)
-    with security.connect() as connection:
-        connection.execute("UPDATE pairing SET expires_at=0")
-    response = client.post(
-        "/api/security/pair",
-        json={"code": code},
-        headers={**ANONYMOUS, "Origin": ORIGIN},
-    )
-    assert response.status_code == 401 and code not in response.text
-
-
-def test_private_launch_file_keeps_the_code_out_of_process_arguments(client):
-    path = security.launch_file()
-    code = re.search(r"#connect=([A-Za-z0-9_-]{43})", path.read_text()).group(1)
-    assert code not in path.as_uri()
-    assert "#connect=" not in path.as_uri()
-    if os.name != "nt":
-        assert path.stat().st_mode & 0o777 == 0o600
-        assert path.parent.stat().st_mode & 0o777 == 0o700
-    response = client.post(
-        "/api/security/pair",
-        headers={**ANONYMOUS, "Origin": ORIGIN},
-        json={"code": code},
-    )
-    assert response.status_code == 200
-    assert not path.exists()
-
-
-def test_scout_can_only_redeem_its_own_grant(client):
-    web = security.local_client(ORIGIN)
-    headers = {"Authorization": "Bearer " + web["token"], "Origin": ORIGIN}
-    grant = client.post("/api/security/scout-grant", headers=headers).json()
+def test_scout_uses_its_own_origin_bound_session_and_dashboard_logout_revokes_it(
+    client,
+):
+    endpoint = "/api/security/account/scout-session"
+    grant = client.post(endpoint).json()
     assert "chrome-extension://" + grant["extension_id"] == security.scout_origin()
-    assert (
-        client.post(
-            "/api/security/pair",
-            headers={**ANONYMOUS, "Origin": ORIGIN},
-            json={"code": grant["code"]},
-        ).status_code
-        == 401
-    )
-    response = client.post(
-        "/api/security/pair",
-        headers={**ANONYMOUS, "Origin": security.scout_origin()},
-        json={"code": grant["code"]},
-    )
-    assert response.status_code == 200
+    assert client.post(endpoint).json()["session"] == grant["session"]
     extension = {
-        "Authorization": "Bearer " + response.json()["token"],
+        accounts.BROWSER_HEADER: grant["session"],
         "Origin": security.scout_origin(),
     }
     assert client.get("/api/clips", headers=extension).status_code == 200
     assert (
-        client.post("/api/security/scout-grant", headers=extension).status_code == 403
+        client.get("/api/clips", headers={**extension, "Origin": ORIGIN}).status_code
+        == 401
     )
+    assert client.post(endpoint, headers=extension).status_code == 403
+    assert client.post("/api/security/account/logout").is_success
+    assert client.get("/api/clips", headers=extension).status_code in {401, 403}
 
 
 def test_media_links_allow_one_file_only_and_expire_on_restart(client):
@@ -177,7 +128,7 @@ def test_media_links_allow_one_file_only_and_expire_on_restart(client):
     security.start_session()
     assert client.get("/api/clips").status_code == 401
     assert client.get(url, headers=ANONYMOUS).status_code == 401
-    client.headers["Authorization"] = "Bearer " + security.local_client()["token"]
+    client.headers.update(unlock_local(client))
     fresh = db.get_asset(asset["id"])["url"]
     assert client.get(fresh, headers=ANONYMOUS).status_code == 200
 

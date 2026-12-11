@@ -23,17 +23,9 @@ def test_full_storage_blocks_growth_but_allows_reads_deletion_and_reconnection(
         == 200
     )
     assert client.get("/api/clips").json()["clips"] == []
-    from engine.core import security
+    from engine.core.tests.conftest import unlock_local
 
-    code = security.create_pairing()
-    assert (
-        client.post(
-            "/api/security/pair",
-            headers={"Authorization": "", "Origin": "http://127.0.0.1:8787"},
-            json={"code": code},
-        ).status_code
-        == 200
-    )
+    assert unlock_local(client)
 
 
 def test_busy_media_workers_leave_health_available_and_reject_extra_work(

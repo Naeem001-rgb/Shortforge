@@ -1,65 +1,66 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ACCESS_KEY, openScoutWorkspace } from "../../shared/engine-client.ts";
+import {
+  connectScout,
+  engineFetch,
+  saveBrowserSession,
+} from "../../shared/engine-client.ts";
 
-test("Library renews expired Scout access, coalesces startup and reuses a connected session", async (t) => {
+test("Scout receives its own session for the signed-in account", async (t) => {
   const area = {};
-  const access = { token: "b".repeat(43), expires_at: Date.now() / 1000 + 600 };
-  let nativeCalls = 0;
-  const window = new EventTarget();
-  window.top = window.self = window;
+  const session = "s".repeat(43);
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const extension = "a".repeat(32);
   const chrome = {
-    runtime: {
-      async sendNativeMessage(host, message) {
-        nativeCalls++;
-        assert.equal(host, "com.shortforge.scout");
-        assert.deepEqual(message, { action: "open-library" });
-        return access;
-      },
-    },
     storage: {
       local: {
         async get(key) {
           return { [key]: area[key] };
         },
-        async set(update) {
-          Object.assign(area, update);
+        async set(data) {
+          Object.assign(area, data);
         },
-        async remove(key) {
-          delete area[key];
+        async setAccessLevel({ accessLevel }) {
+          assert.equal(accessLevel, "TRUSTED_CONTEXTS");
         },
-        async setAccessLevel(options) {
-          assert.equal(options.accessLevel, "TRUSTED_CONTEXTS");
-        },
+      },
+    },
+    runtime: {
+      async sendMessage(id, message) {
+        assert.equal(id, extension);
+        assert.deepEqual(message, {
+          type: "shortforge-account-session",
+          session,
+          owner,
+        });
+        await saveBrowserSession(message.session, message.owner);
+        return { connected: true };
       },
     },
   };
   Object.assign(globalThis, {
     chrome,
-    window,
-    location: { protocol: "chrome-extension:" },
+    window: new EventTarget(),
+    location: { protocol: "http:" },
   });
   t.after(() => {
     delete globalThis.chrome;
     delete globalThis.window;
     delete globalThis.location;
   });
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(url, "http://127.0.0.1:8787/api/security/session");
-    const token = new Headers(options.headers).get("Authorization");
-    return new Response(null, {
-      status: token === "Bearer " + access.token ? 200 : 401,
-    });
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    if (path === "/api/security/account/scout-session")
+      return Response.json({
+        extension_id: extension,
+        session,
+        account_id: owner,
+      });
+    assert.equal(path, "http://127.0.0.1:8787/api/clips");
+    assert.equal(options.headers.get("X-ShortForge-Session"), session);
+    return Response.json({ clips: [] });
   });
-  area[ACCESS_KEY] = { ...access, token: "a".repeat(43) };
-  await Promise.all([openScoutWorkspace(), openScoutWorkspace()]);
-  assert.deepEqual(area[ACCESS_KEY], access);
-  await openScoutWorkspace();
-  assert.equal(nativeCalls, 1);
-  delete area[ACCESS_KEY];
-  chrome.runtime.sendNativeMessage = async () => {
-    throw Error("Host missing");
-  };
-  await assert.rejects(openScoutWorkspace(), /local connection helper/);
-  assert.equal(area[ACCESS_KEY], undefined);
+  await connectScout();
+  assert.equal(area["shortforge-scout-owner"], owner);
+  globalThis.location.protocol = "chrome-extension:";
+  assert.equal((await engineFetch("/api/clips")).status, 200);
 });

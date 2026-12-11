@@ -17,7 +17,11 @@ export default defineConfig({
         "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com https://yt3.ggpht.com https://yt3.googleusercontent.com; font-src 'self'; connect-src 'self' ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     },
     proxy: {
-      "/api": process.env.SHORTFORGE_ENGINE_URL || "http://127.0.0.1:8787",
+      "/api": {
+        target: process.env.SHORTFORGE_ENGINE_URL || "http://127.0.0.1:8787",
+        // Same-origin GETs omit Origin. Keep the browser's Host for session validation.
+        changeOrigin: false,
+      },
     },
   },
 });

@@ -2,24 +2,21 @@
 
 A local workspace for discovering, editing and publishing videos. Collect videos with a Chrome extension, organize them in Library, edit in native Concat, then publish or schedule on YouTube from ShortForge.
 
-## Start on this Linux machine
+## Install ShortForge on Fedora
+
+Open the Fedora 45 x86_64 RPM in **Software**, select **Install**, then open **ShortForge** in Applications. Sign in using your usual browser. Choose **Keep me signed in on this computer** to reopen your account after a restart. Both the app icon and the installed Scout extension can open your Library. [Desktop installation and upgrades](docs/DESKTOP.md)
+
+## Run a development checkout
+
+From the ShortForge folder, run:
 
 ```bash
-cd ShortForge
-./start.sh
+npm start
 ```
 
-Click **ShortForge Scout → Library** in Chrome to open this workspace. Scout connects automatically and starts the local engine when needed.
+Open **http://127.0.0.1:8787** in your browser. Sign in to open Library, Studio and Settings. In Chrome, **ShortForge Scout → Library** opens the same address. Keep the terminal running while you work. Press Ctrl+C to stop the engine after saving your edits.
 
-The launcher opens a privately connected window at **http://127.0.0.1:8787**. The header should say **Engine connected**. Normal startup installs the app dependencies and automatically downloads and verifies Concat when it is missing on a supported platform. You do not need to install Concat separately. Later launches reuse verified runtimes and the reviewed dependency lock. Startup does not download speech models. Without automatic startup, Ctrl+C stops the engine; save your Concat edits before closing its window.
-
-Automatic startup is installed on this machine. ShortForge runs in the background after desktop login, survives closing the terminal or browser, and restarts after a crash. Open **ShortForge** from the application menu or use `./start.sh` to open a fresh private connection to the same engine. It does not open a browser automatically at login.
-
-To install this on another Linux desktop with systemd, run `python3 scripts/install-autostart.py` once. Stop it with `systemctl --user stop shortforge.service`, or disable automatic startup with `systemctl --user disable --now shortforge.service`. After source updates, use `systemctl --user restart shortforge.service` and reopen ShortForge. Logs are available with `journalctl --user -u shortforge.service -n 50`.
-
-Startup checks JavaScript packages against the lockfiles and repairs stale or incomplete installs. It reuses the extension/dashboard build when inputs and output hashes are unchanged. An explicit `npm --prefix extension run build` forces a rebuild. The Library shows 50 videos per page; search covers all videos, and selections survive page/filter changes. See the [performance and quality results](docs/PERFORMANCE-RESULTS-2026-10-26.md).
-
-Windows users start with `start.bat`. See [Concat setup and supported platforms](docs/CONCAT.md#setup). The native runtime is downloaded during setup; it is not included in a Git clone or source archive. No paid service is required. See [security and connection recovery](docs/SECURITY.md).
+On the first run, ShortForge creates its Python environment, installs the locked app dependencies, builds the dashboard and verifies the native Concat runtime. Later starts reuse the installed dependencies and build. Windows uses the `py -3` command to create the environment. Once set up, you can also run the engine directly with `.venv/bin/python -m engine` (Windows: `.venv\Scripts\python.exe -m engine`). See [Concat setup and supported platforms](docs/CONCAT.md#setup).
 
 ## Project documents
 
@@ -88,4 +85,4 @@ See the [documentation index](docs/README.md), [TESTING.md](docs/TESTING.md), an
 - `docs/`: the click-by-click testing checklist, change history and design research.
 - `data/`: private local database, source footage, references and exports; ignored by Git.
 
-Keys saved in Settings are encrypted; their key is kept in the system keyring or outside the project. `.env` remains an optional local configuration source (copy `.env.example`). Do not share `data/` or `.env`. No analytics, hosted account, or subscription is built into ShortForge.
+Keys saved in Settings are encrypted; their key is kept in the system keyring or outside the project. `.env` remains an optional local configuration source (copy `.env.example`). Do not share `data/` or `.env`. When configured, Supabase handles account sign-in and library sync.

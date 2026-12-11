@@ -92,19 +92,40 @@ def now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def accounts_dir() -> Path:
+    from .accounts import settings
+    from hashlib import sha256
+
+    project = sha256(settings()[0].encode()).hexdigest()[:20]
+    return DATA_DIR / "accounts" / project
+
+
+def workspace_dir() -> Path:
+    from .accounts import subject
+
+    owner = subject.get()
+    return accounts_dir() / owner if owner else DATA_DIR
+
+
 @contextmanager
 def connect():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    workspace_dir().mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
         # The WAL journal can contain settings too, so protect the entire folder.
-        DATA_DIR.chmod(0o700)
-    database = DATA_DIR / "shortforge.db"
+        workspace_dir().chmod(0o700)
+    database = workspace_dir() / "shortforge.db"
     conn = sqlite3.connect(database, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA secure_delete = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
+    from .accounts import subject
+
+    if subject.get():
+        from .cloud_library import initialize
+
+        initialize(conn)
     if os.name != "nt":
         database.chmod(0o600)
     try:
@@ -137,11 +158,11 @@ def require_editable(clip_id: str) -> dict:
 def resolve_data_path(path: str | Path) -> Path:
     candidate = Path(path)
     if not candidate.is_absolute():
-        candidate = DATA_DIR / candidate
+        candidate = workspace_dir() / candidate
     resolved = candidate.resolve()
     if (
-        not resolved.is_relative_to(DATA_DIR.resolve())
-        or resolved == DATA_DIR.resolve()
+        not resolved.is_relative_to(workspace_dir().resolve())
+        or resolved == workspace_dir().resolve()
     ):
         raise HTTPException(400, "The file must be inside ShortForge's data folder.")
     return resolved
@@ -173,7 +194,7 @@ CLIP_OWNED_ASSETS = (
 
 def _prune_empty_folders(directory: Path) -> None:
     """Remove folders a deleted clip left behind, stopping at the data root."""
-    root = DATA_DIR.resolve()
+    root = workspace_dir().resolve()
     while directory != root and directory.is_relative_to(root):
         try:
             directory.rmdir()
@@ -232,7 +253,7 @@ def add_asset(clip_id: str | None, kind: str, path: Path) -> dict:
         "id": str(uuid4()),
         "clip_id": clip_id,
         "kind": kind,
-        "path": str(resolved.relative_to(DATA_DIR.resolve())),
+        "path": str(resolved.relative_to(workspace_dir().resolve())),
         "created_at": now(),
     }
     with connect() as conn:
@@ -254,7 +275,9 @@ def get_asset(asset_id: str) -> dict:
 def get_settings() -> dict:
     settings = dict(DEFAULT_SETTINGS)
     for key in SECRET_SETTINGS:
-        settings[key] = os.getenv(key.upper(), "")
+        settings[key] = (
+            os.getenv(key.upper(), "") if workspace_dir() == DATA_DIR else ""
+        )
     for key in DEFAULT_SETTINGS:
         value = os.getenv(key.upper())
         if value is not None:
@@ -278,13 +301,13 @@ def get_settings() -> dict:
 def protect_secret(value: str) -> str:
     from .private_storage import seal
 
-    return seal(DATA_DIR, value)
+    return seal(workspace_dir(), value)
 
 
 def reveal_secret(value: str) -> str:
     from .private_storage import unseal
 
-    return unseal(DATA_DIR, value)
+    return unseal(workspace_dir(), value)
 
 
 def setting_value(key: str, value) -> str:
@@ -332,7 +355,9 @@ def migrate_secrets() -> None:
                         changed = True
     if changed:
         # Remove old plaintext pages from the active SQLite journal after commit.
-        with sqlite3.connect(DATA_DIR / "shortforge.db", timeout=30) as connection:
+        with sqlite3.connect(
+            workspace_dir() / "shortforge.db", timeout=30
+        ) as connection:
             connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 

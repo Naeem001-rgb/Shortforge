@@ -12,7 +12,7 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from . import db, security
+from . import accounts, db, security
 
 MIB = 1024 * 1024
 DASHBOARD_CSP = "; ".join(
@@ -85,6 +85,16 @@ class BodyLimitMiddleware:
         await self.app(scope, limited_receive, send)
 
 
+ACCOUNT_ENTRY = {
+    "/api/security/account/login",
+    "/api/security/account/signup",
+    "/api/security/account/google",
+    "/api/security/account/recover",
+    "/api/security/account/local",
+}
+ACCOUNT_CONTINUE = {"/api/security/account/logout", "/api/security/account/password"}
+
+
 class AccessMiddleware:
     def __init__(self, app):
         self.app = app
@@ -111,6 +121,7 @@ class AccessMiddleware:
         request = Request(scope)
         path = scope["path"]
         status = 500
+        new_browser_token = None
 
         async def secured_send(message):
             nonlocal status
@@ -137,6 +148,13 @@ class AccessMiddleware:
                         if name != b"cache-control"
                     ]
                     headers.append((b"cache-control", b"no-store"))
+                if new_browser_token and 200 <= status < 300:
+                    headers.append(
+                        (
+                            accounts.BROWSER_HEADER.lower().encode(),
+                            new_browser_token.encode(),
+                        )
+                    )
                 message = {**message, "headers": headers}
             await send(message)
 
@@ -147,11 +165,20 @@ class AccessMiddleware:
 
         if not path.startswith("/api/"):
             return await self.app(scope, receive, secured_send)
-        for sensitive in (b"authorization", b"origin", b"content-type"):
+        for sensitive in (
+            b"authorization",
+            b"origin",
+            b"content-type",
+            b"x-shortforge-session",
+        ):
             if sum(name == sensitive for name, _ in scope["headers"]) > 1:
                 return await reject(400, "Ambiguous request headers.")
         origin = request.headers.get("origin")
-        callback = request.method == "GET" and path == "/api/youtube/oauth/callback"
+        callback = request.method == "GET" and path in {
+            "/api/youtube/oauth/callback",
+            accounts.CALLBACK,
+            accounts.CONFIRMED,
+        }
         if not callback and (
             (origin is not None and not security.allowed_origin(origin))
             or (not origin and request.headers.get("sec-fetch-site") == "cross-site")
@@ -160,52 +187,121 @@ class AccessMiddleware:
                 403,
                 "Only your connected ShortForge dashboard and Scout can use this engine.",
             )
-        authorization = request.headers.get("authorization", "")
-        client = (
-            await run_in_threadpool(security.authenticate, authorization[7:], origin)
-            if authorization.startswith("Bearer ")
-            else None
+        identity = accounts.browser_client(
+            request.headers.get(accounts.BROWSER_HEADER),
+            origin or f"{request.url.scheme}://{request.url.netloc}",
         )
-        request.state.client = client
+        local_mode = accounts.local_only()
+        start_account = (
+            request.method == "POST" and path in ACCOUNT_ENTRY and bool(origin)
+        )
+        if start_account:
+            if path == "/api/security/account/local":
+                if not local_mode:
+                    return await reject(404, "Device-only mode is disabled.")
+            elif not accounts.configured():
+                return await reject(
+                    503, "Account sign-in is not configured for this installation."
+                )
+
         public = (
             callback
-            or (request.method == "GET" and path == "/api/health")
-            or (request.method == "POST" and path == "/api/security/pair")
+            or start_account
+            or (
+                request.method == "GET"
+                and path in {"/api/health", "/api/security/account"}
+            )
         )
+        continuing = request.method == "POST" and path in ACCOUNT_CONTINUE
         media = request.method in {"GET", "HEAD"} and security.valid_media_url(
             path, request.query_params
         )
-        if not client and not public and not media:
-            return await reject(
-                401,
-                "This browser is not connected. Start ShortForge to open a connected window, or connect Scout from Settings.",
-            )
+        if not identity and not public and not media:
+            return await reject(401, "Sign in to your ShortForge workspace.")
         if (
             public
-            and not client
+            and not identity
             and not self.rate_allowed("public:" + str(db.DATA_DIR), 180)
         ):
             return await reject(429, "Too many requests. Wait a minute and retry.")
-        if path == "/api/security/pair":
-            key = "pair:" + str(db.DATA_DIR)
-            if not self.rate_allowed(key, 10):
-                return await reject(
-                    429,
-                    "Too many connection attempts. Wait a minute and use a fresh connection link.",
-                )
-        if client and not media:
-            kind = "read" if request.method in {"GET", "HEAD"} else "write"
+        if (start_account or continuing) and not self.rate_allowed(
+            "auth:" + str(db.DATA_DIR), 30
+        ):
+            return await reject(
+                429, "Too many account attempts. Wait a minute and try again."
+            )
+        if identity and not media:
+            read = request.method in {"GET", "HEAD"}
             if not self.rate_allowed(
-                client["id"] + kind, 1200 if kind == "read" else 600
+                identity["id"] + ("read" if read else "write"), 1200 if read else 600
             ):
                 return await reject(
                     429,
                     "ShortForge is receiving too many requests. Wait a minute and retry.",
                 )
-        await self.app(scope, receive, secured_send)
-        if client and request.method not in {"GET", "HEAD", "OPTIONS"} and status < 400:
+        if start_account and (not identity or accounts.for_client(identity)):
+            # A handle already issued to a signed-in account must never grant access
+            # to a different account. Keep the old login until its replacement succeeds.
+            identity, new_browser_token = accounts.open_browser(
+                origin, replacing=identity
+            )
+        request.state.account_client = identity
+        login = accounts.for_client(identity)
+        cloud = (
+            login
+            if isinstance(login, accounts.Login) and accounts.configured()
+            else None
+        )
+        local = local_mode and isinstance(login, accounts.LocalOwner)
+        private = not (public or continuing or media)
+        if private and not (local or (cloud and not cloud.recovery)):
+            return await reject(403, "Sign in to your ShortForge workspace.")
+        if private and cloud:
+            try:
+                await run_in_threadpool(cloud.token)
+            except HTTPException as exc:
+                return await reject(exc.status_code, exc.detail)
+        owner = cloud.uid if cloud and not cloud.recovery else ""
+        expected = request.headers.get("x-shortforge-account")
+        if private and expected and expected != (owner or "local"):
+            return await reject(
+                403, "The active ShortForge account changed. Reopen your workspace."
+            )
+        if media:
+            owner = request.query_params.get("account", "")
+            if not owner and not local_mode:
+                return await reject(403, "This media link is no longer available.")
+        if callback and path == "/api/youtube/oauth/callback":
+            # The stored one-use OAuth state still has to match inside this workspace.
+            state = request.query_params.get("state", "")
+            owner = ""
+            if "." in state:
+                from uuid import UUID
+
+                try:
+                    owner = str(UUID(state.split(".", 1)[0]))
+                except ValueError:
+                    return await reject(400, "Invalid channel connection.")
+                if not (db.accounts_dir() / owner).is_dir():
+                    return await reject(400, "Expired channel connection.")
+            elif not accounts.local_only():
+                return await reject(400, "Expired channel connection.")
+        account_context = accounts.current.set(cloud if private else None)
+        directory_context = accounts.subject.set(owner)
+        try:
+            await self.app(scope, receive, secured_send)
+        finally:
+            accounts.subject.reset(directory_context)
+            accounts.current.reset(account_context)
+            if new_browser_token and not 200 <= status < 300:
+                accounts.close_browser(identity["id"])
+        if (
+            identity
+            and request.method not in {"GET", "HEAD", "OPTIONS"}
+            and status < 400
+        ):
             await run_in_threadpool(
-                security.audit, f"{request.method} {path[:160]}", client["id"]
+                security.audit, f"{request.method} {path[:160]}", identity["id"]
             )
 
 
@@ -227,7 +323,7 @@ class WorkLimitMiddleware:
             and path != "/api/clips/delete-bulk"
         )
         if growing:
-            database = db.DATA_DIR / "shortforge.db"
+            database = db.workspace_dir() / "shortforge.db"
             if shutil.disk_usage(db.DATA_DIR).free < 1024 * MIB or (
                 database.exists() and database.stat().st_size > 512 * MIB
             ):

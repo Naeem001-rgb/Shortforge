@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { WorkspaceOwner } from "../account/context";
 import {
   ArrowUpRight,
   CalendarClock,
@@ -136,7 +138,9 @@ export function Publishing({
   clipId: string;
   onSettings: () => void;
 }) {
-  const [initialDraft] = useState(() => savedDraft(clipId));
+  const owner = useContext(WorkspaceOwner);
+  const draftId = owner ? owner + ":" + clipId : clipId;
+  const [initialDraft] = useState(() => savedDraft(draftId));
   const [draft, setDraft] = useState<Draft>(() => initialDraft || freshDraft());
   const seeded = useRef(Boolean(initialDraft));
   const [state, setState] = useState<PublishingState | null>(null);
@@ -257,7 +261,7 @@ export function Publishing({
   useEffect(() => {
     if (!seeded.current) return;
     try {
-      localStorage.setItem(storageKey(clipId), JSON.stringify(draft));
+      localStorage.setItem(storageKey(draftId), JSON.stringify(draft));
     } catch {
       /* The form also works when browser storage is unavailable. */
     }

@@ -1,0 +1,7 @@
+# macOS runtime components
+
+ShortForge contains CPython 3.15.3 from Astral's python-build-standalone release 20261210. The runtime includes the Python standard library and its license and notices. The Python modules are installed from the engine's hash-locked dependencies. Their distribution metadata and included license files accompany the application. The Intel build uses conda-forge's ABI3 build of the same cryptography 50.0.2 source with its matched OpenSSL libraries. Exact release inputs are in the adjacent JSON inventories. [CPython](https://www.python.org/downloads/release/python-3153/) · [Standalone Python releases and source](https://github.com/astral-sh/python-build-standalone/releases/tag/20261210) · [cryptography](https://github.com/pyca/cryptography/tree/50.0.2) · [OpenSSL](https://github.com/openssl/openssl/tree/openssl-3.5.10)
+
+The unmodified native Concat application is distributed under AGPL-3.0-or-later. Its macOS release bundles its own media libraries. ShortForge also includes Jellyfin's GPL builds of FFmpeg and ffprobe 8.1.3-2. The pinned versions, release archives and digests are in the runtime and vendor manifests. Offer the corresponding sources and build scripts when distributing these binaries. [Concat source](https://github.com/jub0t/Concat/tree/1d04d1472a3f986fe1ed592e618c25b687f0dbfb) · [Jellyfin FFmpeg source and build recipes](https://github.com/jellyfin/jellyfin-ffmpeg/tree/v8.1.3-2)
+
+The native bootstrap calls macOS's own AppKit and Foundation. Apple frameworks and SDKs are supplied by macOS or Xcode.

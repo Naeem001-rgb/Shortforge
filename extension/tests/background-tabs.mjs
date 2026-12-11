@@ -164,7 +164,10 @@ try {
   assert.equal(response.error, undefined);
   const state = () =>
     worker.evaluate(
-      async () => (await chrome.storage.local.get("scout")).scout,
+      async () =>
+        (await chrome.storage.local.get("scout:signed-out"))[
+          "scout:signed-out"
+        ],
     );
   await until(
     async () => (await state()).matched === 1,

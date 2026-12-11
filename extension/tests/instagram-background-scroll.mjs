@@ -174,7 +174,10 @@ try {
 
   const state = () =>
     worker.evaluate(
-      async () => (await chrome.storage.local.get("scout")).scout,
+      async () =>
+        (await chrome.storage.local.get("scout:signed-out"))[
+          "scout:signed-out"
+        ],
     );
   const scrollTop = () =>
     feed.evaluate(() => document.getElementById("feed").scrollTop);

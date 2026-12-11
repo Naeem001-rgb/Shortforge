@@ -1,6 +1,6 @@
 # ShortForge Scout and Studio
 
-Click **Library** in the Scout popup. After one-time setup, Scout can start the engine and connect the packaged dashboard automatically. Existing Scout settings and pending clips are retained. [Security and recovery](../docs/SECURITY.md)
+Click **Library** in the Scout popup to open the installed ShortForge desktop app. Chrome may ask you to confirm **Open ShortForge**. For source-only development, run `npm start` in the project folder and open the local dashboard address printed in the terminal. [Account setup](../docs/ACCOUNTS.md)
 
 A local Chrome extension for collecting YouTube Shorts and Instagram Reels into ShortForge. Scout reads the page in your browser, checks your criteria, and saves matches in the same Library. It can scout the current video feed or a specific creator's account. The optional **Small Chinese text + no speech** filter checks audio locally for speech. Other modes do not check narration; no mode identifies AI voices.
 

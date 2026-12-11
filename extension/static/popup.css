@@ -101,6 +101,9 @@ body {
   letter-spacing: -0.01em;
 }
 .library-link {
+  text-decoration: none;
+  color: var(--text);
+  border-radius: 8px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -523,6 +526,13 @@ button:disabled {
   color: #1a1a17;
   border-color: var(--button);
   background: var(--button);
+}
+#library-help {
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: var(--panel);
+  border-radius: 8px;
 }
 #error {
   flex-shrink: 0;

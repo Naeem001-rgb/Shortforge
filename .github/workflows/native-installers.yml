@@ -1,0 +1,146 @@
+name: Windows and Mac installer checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - qa/windows-macos-installers-*
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
+# These builds can only reach a fictitious test project. They exercise the same
+# installer builders as the buyer packages without publishing a customer release.
+env:
+  SUPABASE_URL: https://shortforgereleaseqa1.supabase.co
+  SUPABASE_PUBLISHABLE_KEY: sb_publishable_shortforge_native_validation_only
+
+jobs:
+  build:
+    name: Build QA installer (${{ matrix.platform }})
+    runs-on: ubuntu-24.04
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-x64, mac-arm64, mac-intel]
+    steps:
+      - name: Build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf -qy --setopt=install_weak_deps=False install git tar gzip which make gcc-c++ python3 nodejs npm ImageMagick
+          case "${{ matrix.platform }}" in
+            windows-*) dnf -qy --setopt=install_weak_deps=False install msitools mingw64-gcc mingw64-binutils ;;
+            mac-*) dnf -qy --setopt=install_weak_deps=False install clang lld xar 7zip ;;
+          esac
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build the verified Mac receipt tool
+        if: startsWith(matrix.platform, 'mac-')
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, json, os, subprocess, tarfile, urllib.request
+          record = json.loads(Path("packaging/macos/runtime-pins.json").read_text())["bomutils"]
+          work = Path(os.environ["RUNNER_TEMP"]) / "bomutils-source"
+          work.mkdir()
+          archive = work / "tools.tgz"
+          req = urllib.request.Request(record["url"], headers={"User-Agent":"ShortForge-native-QA"})
+          with urllib.request.urlopen(req, timeout=60) as src:
+              archive.write_bytes(src.read())
+          assert hashlib.sha256(archive.read_bytes()).hexdigest() == record["sha256"]
+          with tarfile.open(archive) as bundle:
+              bundle.extractall(work, filter="data")
+          source = next(p.parent for p in work.glob("*/Makefile"))
+          subprocess.run(["make", "-j2"], cwd=source, check=True)
+          with open(os.environ["GITHUB_PATH"], "a") as f:
+              print(source/"build/bin",file=f)
+          PY
+      - name: Build installer with the test configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p qa-output
+          case "${{ matrix.platform }}" in
+            windows-x64)
+              python3 packaging/portable_stage.py --destination "$RUNNER_TEMP/shortforge-app" --release 1
+              python3 packaging/windows/build.py --stage "$RUNNER_TEMP/shortforge-app" --output qa-output
+              ;;
+            mac-*)
+              arch=arm64
+              if test "${{ matrix.platform }}" = mac-intel; then arch=x86_64; fi
+              python3 packaging/macos/build.py --arch "$arch" --release 1 --output qa-output
+              python3 packaging/macos/verify.py qa-output/*.pkg "$arch"
+              ;;
+          esac
+      - name: Pass QA installer to its native test runner
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qa-only-${{ matrix.platform }}
+          path: |
+            qa-output/*.msi
+            qa-output/*.pkg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  windows:
+    name: Install and edit on Windows x64
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: qa-only-windows-x64
+          path: qa-installer
+      - name: Install, exercise and remove
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem qa-installer -Filter *.msi -Recurse | Select-Object -First 1).FullName
+          try { & ./packaging/windows/acceptance.ps1 -Installer $msi -OpenStudio }
+          finally {
+            $dir = Get-ChildItem $env:TEMP -Directory -Filter 'shortforge-msi-*' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+            if ($dir) {
+              Get-ChildItem $dir.FullName -Recurse -Filter desktop.log | ForEach-Object { Get-Content $_.FullName -Tail 10 }
+            }
+          }
+
+  mac:
+    name: Install and edit on macOS (${{ matrix.arch }})
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: macos-15, arch: arm64, artifact: mac-arm64}
+          - {runner: macos-15-intel, arch: x86_64, artifact: mac-intel}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qa-only-${{ matrix.artifact }}
+          path: qa-installer
+      - name: Apple's Installer, Launch Services and the native editor
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          bash packaging/macos/smoke.sh qa-installer/*.pkg "${{ matrix.arch }}"

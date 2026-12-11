@@ -170,10 +170,9 @@ def test_callback_preserves_workspace_theme_and_returns_to_its_settings(
 ):
     start(client)
     origin = security.scout_origin() if extension else "http://127.0.0.1:8787"
-    headers = {
-        "Origin": origin,
-        "Authorization": "Bearer " + security.local_client(origin)["token"],
-    }
+    from engine.core.tests.conftest import unlock_local
+
+    headers = unlock_local(client, origin)
     response = client.post(
         "/api/youtube/oauth/start", json={"theme": "dark"}, headers=headers
     )

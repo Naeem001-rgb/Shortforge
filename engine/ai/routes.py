@@ -164,7 +164,7 @@ def clone_voice(
         created_at = db.now()
         asset = {
             "id": str(uuid4()),
-            "path": str(path.relative_to(db.DATA_DIR.resolve())),
+            "path": str(path.relative_to(db.workspace_dir().resolve())),
             "created_at": created_at,
         }
         row = {
@@ -226,7 +226,7 @@ def delete_voice(voice_id: str):
         )
     if asset:
         try:
-            resolve_data_path(db.DATA_DIR, asset["path"]).unlink(missing_ok=True)
+            resolve_data_path(db.workspace_dir(), asset["path"]).unlink(missing_ok=True)
         except ValueError:
             pass
     return {"ok": True}
@@ -235,7 +235,7 @@ def delete_voice(voice_id: str):
 def voice_job(job_id: str, payload: TTSRequest, reference_path: Path | None):
     try:
         db.update_job(job_id, status="running", progress=10)
-        directory = db.DATA_DIR / "voiceovers" / job_id
+        directory = db.workspace_dir() / "voiceovers" / job_id
         directory.mkdir(parents=True, exist_ok=True)
         path = synthesize(
             payload.text,
@@ -315,7 +315,7 @@ def tts(payload: TTSRequest, background: BackgroundTasks):
             )
         try:
             reference_path = resolve_data_path(
-                db.DATA_DIR, db.get_asset(profile["reference_asset_id"])["path"]
+                db.workspace_dir(), db.get_asset(profile["reference_asset_id"])["path"]
             )
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None

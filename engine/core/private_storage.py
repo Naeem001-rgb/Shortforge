@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import shutil
 import subprocess
+import sys
 from threading import RLock
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -39,6 +40,8 @@ def key_directory() -> Path:
     # Outside DATA_DIR: copying a Library or its backup must not copy its key.
     if configured := os.environ.get("SHORTFORGE_PRIVATE_KEYS_DIR"):
         return Path(configured)
+    if sys.platform == "darwin":
+        return Path.home() / "Library/Application Support/ShortForge/private-keys"
     base = Path(os.environ.get("LOCALAPPDATA", str(Path.home() / ".local/share")))
     return base / "ShortForge" / "private-keys"
 
@@ -77,17 +80,40 @@ def _windows_protect(value: bytes, *, decrypt: bool = False) -> bytes:
 
 
 @lru_cache(maxsize=32)
-def master_key(data_root: str) -> bytes:
+def master_key(data_root: str, *, require_os: bool = False) -> bytes:
     root = Path(data_root)
-    metadata = private_directory(root / "security") / "vault.json"
+    metadata = private_directory(root / "security") / (
+        "signin-vault.json" if require_os else "vault.json"
+    )
     with _lock:
         if metadata.exists():
-            record = json.loads(metadata.read_text())
+            try:
+                record = json.loads(metadata.read_text())
+                if not isinstance(record, dict) or not isinstance(
+                    record.get("id"), str
+                ):
+                    raise ValueError("Invalid key record")
+            except (OSError, ValueError, UnicodeError) as exc:
+                raise RuntimeError(
+                    "ShortForge could not read its private-key record. Its saved data was kept."
+                ) from exc
         else:
             key = Fernet.generate_key()
             identity = secrets.token_hex(16)
             backend = "file"
             if (
+                sys.platform == "darwin"
+                and os.getenv("SHORTFORGE_KEY_STORAGE") != "file"
+            ):
+                from . import macos_keychain
+
+                try:
+                    macos_keychain.save(identity, key)
+                    backend = "macos-keychain"
+                except (OSError, RuntimeError):
+                    if require_os:
+                        raise
+            elif (
                 os.getenv("SHORTFORGE_KEY_STORAGE") != "file"
                 and os.name != "nt"
                 and shutil.which("secret-tool")
@@ -113,6 +139,10 @@ def master_key(data_root: str) -> bytes:
                 except (OSError, subprocess.SubprocessError):
                     pass
             if backend == "file":
+                if require_os and os.name != "nt":
+                    raise RuntimeError(
+                        "Unlock your computer’s keyring to remember this sign-in."
+                    )
                 directory = key_directory().resolve()
                 if directory.is_relative_to(root.resolve()):
                     raise RuntimeError(
@@ -146,8 +176,24 @@ def master_key(data_root: str) -> bytes:
                     check=True,
                 )
                 key = result.stdout.strip()
+            elif record["backend"] == "macos-keychain":
+                from . import macos_keychain
+
+                key = macos_keychain.read(identity)
             elif record["backend"] == "file":
+                if require_os and os.name != "nt":
+                    raise RuntimeError(
+                        "Remembered sign-in requires the system keyring."
+                    )
                 path = key_directory() / identity
+                if (
+                    sys.platform == "darwin"
+                    and not os.environ.get("SHORTFORGE_PRIVATE_KEYS_DIR")
+                    and not path.exists()
+                ):
+                    path = (
+                        Path.home() / ".local/share/ShortForge/private-keys" / identity
+                    )
                 if path.is_symlink():
                     raise ValueError("Invalid key file")
                 key = path.read_bytes()

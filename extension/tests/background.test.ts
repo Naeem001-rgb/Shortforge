@@ -11,7 +11,10 @@ async function harness(
   autoDiscardable = true,
 ) {
   let handler: Function;
-  let stored: Record<string, unknown> = initial ? { scout: initial } : {};
+  let stored: Record<string, unknown> = {
+    "shortforge-scout-owner": "local",
+    ...(initial ? { scout: initial } : {}),
+  };
   let online = true;
   let storageWrites = 0,
     badgeWrites = 0;
@@ -56,7 +59,7 @@ async function harness(
       local: {
         get: async () => structuredClone(stored),
         set: async (value: Record<string, unknown>) => {
-          stored = structuredClone(value);
+          stored = { ...stored, ...structuredClone(value) };
           storageWrites++;
         },
       },
@@ -137,6 +140,8 @@ async function harness(
     Date,
     URL,
     fetch: async (url: string, options: RequestInit) => {
+      if (url.endsWith("/api/security/account"))
+        return { ok: true, json: async () => ({ local_authenticated: true }) };
       if (!online) throw new Error("network");
       requests.push(url);
       if (url.endsWith("/scout/caption-check")) {

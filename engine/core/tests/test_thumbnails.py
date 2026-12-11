@@ -175,8 +175,10 @@ def test_queued_thumbnails_leave_workers_for_health_checks(client, monkeypatch):
         try:
             async with httpx.AsyncClient(
                 transport=httpx.ASGITransport(app=app),
-                base_url="http://localhost",
-                headers={"Authorization": client.headers["Authorization"]},
+                base_url=str(client.base_url),
+                headers={
+                    "X-ShortForge-Session": client.headers["X-ShortForge-Session"]
+                },
             ) as session:
 
                 async def request(clip_id):

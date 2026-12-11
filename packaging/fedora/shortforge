@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+case $0 in
+  */*) invoked=$0 ;;
+  *) invoked=$(command -v "$0") ;;
+esac
+# Keep the desktop's stable link for future login starts. Follow it separately
+# to find this invocation's immutable application payload.
+command_path=$(realpath -s -- "$invoked")
+target=$(readlink -f -- "$command_path")
+prefix=$(dirname "$(dirname "$target")")
+app="$prefix/libexec/shortforge"
+cd "$app"
+export SHORTFORGE_DESKTOP_EXECUTABLE="$command_path"
+export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTHONSAFEPATH=1
+exec "$app/.venv/bin/python" -IB -m engine.desktop "$@"

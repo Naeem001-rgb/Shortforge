@@ -1,3 +1,4 @@
+import { bindLibraryLink } from "./open-library";
 import {
   DEFAULTS,
   initialState,
@@ -297,19 +298,11 @@ button("clear-mode").addEventListener("click", () => {
     option.checked = false;
   byId("settings").dispatchEvent(new Event("change", { bubbles: true }));
 });
-button("dashboard").addEventListener("click", async () => {
-  error();
-  button("dashboard").disabled = true;
-  try {
-    await chrome.tabs.create({
-      url: chrome.runtime.getURL("dashboard/index.html"),
-    });
-  } catch {
-    error("Chrome could not open the Library tab. Try again.");
-  } finally {
-    button("dashboard").disabled = false;
-  }
-});
+bindLibraryLink(
+  byId<HTMLAnchorElement>("dashboard"),
+  byId("library-help"),
+  error,
+);
 button("selftest").addEventListener("click", async () => {
   error();
   const target = byId("checks");
@@ -350,12 +343,26 @@ button("selftest").addEventListener("click", async () => {
         : "Reload the YouTube tab and try again.";
   }
 });
+let stateRead = 0;
+async function refreshState(populate = false) {
+  const read = ++stateRead;
+  try {
+    const result = await chrome.runtime.sendMessage({ type: "state" });
+    if (stateRead === read) render(result.state || initialState(), populate);
+  } catch {
+    if (stateRead === read)
+      error("Could not open Scout. Open the Library and try again.");
+  }
+}
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "local" && changes.scout) render(changes.scout.newValue);
+  if (area !== "local") return;
+  const ownerChanged = "shortforge-scout-owner" in changes;
+  if (
+    ownerChanged ||
+    Object.keys(changes).some(
+      (key) => key === "scout" || key.startsWith("scout:"),
+    )
+  )
+    void refreshState(ownerChanged);
 });
-void chrome.runtime
-  .sendMessage({ type: "state" })
-  .then((result) => render(result.state || initialState(), true))
-  .catch(() =>
-    error("Could not open Scout. Reload the extension in chrome://extensions."),
-  );
+void refreshState(true);

@@ -7,12 +7,9 @@ import ReactDOM from "react-dom/client";
 import "./theme/tokens.css";
 import "./theme/app.css";
 import "./theme/workspace.css";
-import { App } from "./shell/App";
-import { Connection } from "./shell/Connection";
+import { AccountWorkspace } from "./account/Account";
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <Connection>
-      <App />
-    </Connection>
+    <AccountWorkspace />
   </React.StrictMode>,
 );

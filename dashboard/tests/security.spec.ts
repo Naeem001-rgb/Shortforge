@@ -1,4 +1,4 @@
-import { test, expect, connectionLink } from "./fixtures";
+import { test, expect } from "./fixtures";
 
 test("an external Studio link waits for an intentional action", async ({
   page,
@@ -73,41 +73,31 @@ test("CSV exports keep spreadsheet formulas as literal text", async ({
   expect(csv).toContain('"\' \r@SUM(1)"');
 });
 
-test.describe("unconnected browser", () => {
-  test.use({ connectedBrowser: false });
-  test("a fresh private link connects a window that was already open", async ({
+test.describe("signed-out local workspace", () => {
+  test.use({ signedInBrowser: false });
+  test("the local library opens only after its password is verified", async ({
     page,
-    baseURL,
   }) => {
-    await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: "Open your workspace." }),
-    ).toBeVisible();
-    await page.goto(connectionLink(baseURL!));
-    await expect(
-      page.getByRole("heading", { name: "Your library", exact: true }),
-    ).toBeVisible();
-    expect(new URL(page.url()).hash).toBe("");
-  });
-  test("private data stays behind the connection screen", async ({ page }) => {
-    const privateRequests: string[] = [];
-    page.on("request", (request) => {
-      if (request.url().includes("/api/clips"))
-        privateRequests.push(request.url());
+    const requests: string[] = [];
+    page.on("request", (r) => {
+      if (new URL(r.url()).pathname === "/api/clips") requests.push(r.url());
     });
     await page.goto("/");
     await expect(
-      page.getByRole("heading", { name: "Open your workspace." }),
+      page.getByRole("heading", { name: "Open your local library" }),
     ).toBeVisible();
-    expect(privateRequests).toEqual([]);
-    await page.getByText("Use a connection link", { exact: true }).click();
-    await page.getByLabel("Connection link or code").fill("invalid-code");
-    await page.getByRole("button", { name: "Connect this browser" }).click();
-    await expect(page.getByRole("alert")).toContainText(
-      "complete connection link",
-    );
+    expect(requests).toEqual([]);
+    await page.locator("input[name=password]").fill("wrong");
+    await page
+      .getByRole("button", { name: "Open library", exact: true })
+      .click();
+    await expect(page.getByRole("alert")).toContainText("incorrect");
+    await page.locator("input[name=password]").fill("shortforge-browser-test");
+    await page
+      .getByRole("button", { name: "Open library", exact: true })
+      .click();
     await expect(
       page.getByRole("heading", { name: "Your library", exact: true }),
-    ).toHaveCount(0);
+    ).toBeVisible();
   });
 });

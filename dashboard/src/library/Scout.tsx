@@ -7,8 +7,10 @@ import {
   ScanLine,
   Settings2,
 } from "lucide-react";
+import { installation } from "../installation";
 import { CopyButton } from "../ui";
 export function ScoutPage({ onImport }: { onImport: () => void }) {
+  const { installed, scoutStoreUrl } = installation();
   return (
     <>
       <div className="page-heading">
@@ -61,48 +63,79 @@ export function ScoutPage({ onImport }: { onImport: () => void }) {
       <div className="scout-columns">
         <section className="section-card">
           <h2>Connect Scout</h2>
-          <ol className="setup-steps">
-            <li>
-              <span>1</span>
-              <div>
-                <strong>Start ShortForge</strong>
-                <p>The startup script builds the extension for you.</p>
-                <CopyButton text="./start.sh" label="Copy start command" />
-              </div>
-            </li>
-            <li>
-              <span>2</span>
-              <div>
-                <strong>Open Chrome’s extensions page</strong>
+          {installed ? (
+            <>
+              {scoutStoreUrl ? (
+                <>
+                  <p>
+                    Add ShortForge Scout to Chrome, then open it from Chrome’s
+                    extensions menu.
+                  </p>
+                  <a
+                    className="button primary"
+                    href={scoutStoreUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Get Scout for Chrome <ArrowUpRight size={16} />
+                  </a>
+                </>
+              ) : (
                 <p>
-                  Type <code>chrome://extensions</code> in Chrome. Turn on
-                  Developer mode.
+                  If you already have ShortForge Scout, open it from Chrome’s
+                  extensions menu. To save a video yourself, choose Add a video
+                  in your Library and paste its link.
                 </p>
-                <CopyButton text="chrome://extensions" label="Copy address" />
-              </div>
-            </li>
-            <li>
-              <span>3</span>
-              <div>
-                <strong>Load the extension</strong>
-                <p>
-                  Click Load unpacked, then choose the{" "}
-                  <code>extension/dist</code> folder inside ShortForge.
-                </p>
-              </div>
-            </li>
-            <li>
-              <span>4</span>
-              <div>
-                <strong>Find your starting point</strong>
-                <p>
-                  Open a Short or Reel, or paste a creator’s YouTube channel or
-                  Instagram account URL in Scout. Set your criteria and press
-                  Start.
-                </p>
-              </div>
-            </li>
-          </ol>
+              )}
+              <p>
+                Open a Short or Reel, pick your criteria in Scout, and choose
+                Start to collect matches.
+              </p>
+            </>
+          ) : (
+            <ol className="setup-steps">
+              <li>
+                <span>1</span>
+                <div>
+                  <strong>Start ShortForge</strong>
+                  <p>The startup script builds the extension for you.</p>
+                  <CopyButton text="npm start" label="Copy start command" />
+                </div>
+              </li>
+              <li>
+                <span>2</span>
+                <div>
+                  <strong>Open Chrome’s extensions page</strong>
+                  <p>
+                    Type <code>chrome://extensions</code> in Chrome. Turn on
+                    Developer mode.
+                  </p>
+                  <CopyButton text="chrome://extensions" label="Copy address" />
+                </div>
+              </li>
+              <li>
+                <span>3</span>
+                <div>
+                  <strong>Load the extension</strong>
+                  <p>
+                    Click Load unpacked, then choose the{" "}
+                    <code>extension/dist</code> folder inside ShortForge.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span>4</span>
+                <div>
+                  <strong>Find your starting point</strong>
+                  <p>
+                    Open a Short or Reel, or paste a creator’s YouTube channel
+                    or Instagram account URL in Scout. Set your criteria and
+                    press Start.
+                  </p>
+                </div>
+              </li>
+            </ol>
+          )}
         </section>
         <section className="section-card">
           <h2>Choose how you discover</h2>

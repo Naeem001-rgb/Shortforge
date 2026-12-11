@@ -5,6 +5,7 @@ render-to-upload handoff; neither opening Studio nor saving an edit posts it.
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -386,7 +387,7 @@ def retry_publication(publication_id: str, background: BackgroundTasks):
 
 
 def _submit(publication_id):
-    _WORKER.submit(_run, publication_id)
+    _WORKER.submit(copy_context().run, _run, publication_id)
 
 
 class RenderCancelled(Exception):
@@ -396,7 +397,7 @@ class RenderCancelled(Exception):
 def _render(row) -> Path:
     binary = concat.find_binary()
     if binary is None:
-        raise RuntimeError(concat.SETUP_HINT)
+        raise RuntimeError(concat.setup_hint())
     root = _folder(row["id"])
     snapshot = root / "project"
     output = root / "finished.mp4"
@@ -516,7 +517,7 @@ def _run(publication_id):
             youtube_uploads._export_path(row["clip_id"], row["asset_id"])
             asset_id = row["asset_id"]
         else:
-            if shutil.disk_usage(db.DATA_DIR).free < 1024 * 1024 * 1024:
+            if shutil.disk_usage(db.workspace_dir()).free < 1024 * 1024 * 1024:
                 raise RuntimeError(
                     "Less than 1 GB of free disk space remains. Free some space, then retry."
                 )

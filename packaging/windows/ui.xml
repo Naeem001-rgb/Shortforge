@@ -1,0 +1,54 @@
+<UI xmlns="http://schemas.microsoft.com/wix/2006/wi" Id="ShortForgeUI">
+  <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9"/>
+  <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="13" Bold="yes"/>
+  <Property Id="DefaultUIFont" Value="WixUI_Font_Normal"/>
+  <Dialog Id="SfInstall" Width="370" Height="146" Title="ShortForge Setup">
+    <Control Id="Heading" Type="Text" X="15" Y="14" Width="338" Height="22" Transparent="yes" Text="{\WixUI_Font_Title}Install ShortForge"/>
+    <Control Id="Body" Type="Text" X="16" Y="49" Width="332" Height="48" Text="Install the video library and editor for everyone on this PC. Your library and saved work stay in your Windows account. Windows may ask an administrator to approve installation."/>
+    <Control Id="Rule" Type="Line" X="0" Y="106" Width="370" Height="1"/>
+    <Control Id="Install" Type="PushButton" X="211" Y="116" Width="70" Height="19" Default="yes" ElevationShield="yes" Text="&amp;Install"><Publish Event="EndDialog" Value="Return" Condition="1"/></Control>
+    <Control Id="Cancel" Type="PushButton" X="287" Y="116" Width="65" Height="19" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" Condition="1"/></Control>
+  </Dialog>
+  <Dialog Id="SfMaintain" Width="370" Height="146" Title="ShortForge Setup">
+    <Control Id="Heading" Type="Text" X="15" Y="14" Width="338" Height="22" Text="{\WixUI_Font_Title}Maintain ShortForge"/>
+    <Control Id="Body" Type="Text" X="16" Y="49" Width="332" Height="47" Text="Repair the installed program or remove it from this PC. Your saved library, videos and edits stay in your Windows account."/>
+    <Control Id="Rule" Type="Line" X="0" Y="106" Width="370" Height="1"/>
+    <Control Id="Repair" Type="PushButton" X="114" Y="116" Width="74" Height="19" Default="yes" Text="&amp;Repair"><Publish Property="REINSTALL" Value="ALL" Order="1" Condition="1"/><Publish Property="REINSTALLMODE" Value="omus" Order="2" Condition="1"/><Publish Event="EndDialog" Value="Return" Order="3" Condition="1"/></Control>
+    <Control Id="Remove" Type="PushButton" X="194" Y="116" Width="78" Height="19" Text="&amp;Remove"><Publish Property="REMOVE" Value="ALL" Order="1" Condition="1"/><Publish Event="EndDialog" Value="Return" Order="2" Condition="1"/></Control>
+    <Control Id="Cancel" Type="PushButton" X="279" Y="116" Width="73" Height="19" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" Condition="1"/></Control>
+  </Dialog>
+  <Dialog Id="SfProgress" Width="370" Height="132" Title="ShortForge Setup" Modeless="yes">
+    <Control Id="Heading" Type="Text" X="15" Y="14" Width="338" Height="22" Text="{\WixUI_Font_Title}Setting up ShortForge"/>
+    <Control Id="Action" Type="Text" X="16" Y="48" Width="332" Height="20" Text="Preparing files"><Subscribe Event="ActionText" Attribute="Text"/></Control>
+    <Control Id="Bar" Type="ProgressBar" X="16" Y="73" Width="337" Height="11" ProgressBlocks="yes"><Subscribe Event="SetProgress" Attribute="Progress"/></Control>
+    <Control Id="Cancel" Type="PushButton" X="289" Y="103" Width="64" Height="18" Cancel="yes" Text="Cancel"><Publish Event="SpawnDialog" Value="SfCancel" Condition="1"/></Control>
+  </Dialog>
+  <Dialog Id="SfComplete" Width="370" Height="132" Title="ShortForge Setup">
+    <Control Id="Heading" Type="Text" X="15" Y="14" Width="338" Height="22" Text="{\WixUI_Font_Title}Setup complete"/>
+    <Control Id="Launch" Type="Text" X="16" Y="49" Width="332" Height="40" Text="Open ShortForge in Start to use your library and editor."/>
+    <Control Id="Finish" Type="PushButton" X="279" Y="102" Width="73" Height="19" Default="yes" Cancel="yes" Text="Finish"><Publish Event="EndDialog" Value="Return" Condition="1"/></Control>
+  </Dialog>
+  <Dialog Id="SfCancel" Width="260" Height="90" Title="Cancel setup?">
+    <Control Id="Prompt" Type="Text" X="15" Y="16" Width="227" Height="30" Text="Do you want to cancel ShortForge setup?"/>
+    <Control Id="Yes" Type="PushButton" X="105" Y="58" Width="65" Height="19" Text="Yes"><Publish Event="EndDialog" Value="Exit" Condition="1"/></Control>
+    <Control Id="No" Type="PushButton" X="176" Y="58" Width="65" Height="19" Default="yes" Cancel="yes" Text="No"><Publish Event="EndDialog" Value="Return" Condition="1"/></Control>
+  </Dialog>
+  <Dialog Id="FilesInUse" Width="370" Height="218" Title="Close apps using ShortForge" KeepModeless="yes">
+    <Control Id="Message" Type="Text" X="16" Y="14" Width="338" Height="36" Text="Save your work and close these programs. Choose Retry to continue, or Cancel to leave them running."/>
+    <Control Id="Applications" Type="ListBox" Property="FileInUseProcess" X="16" Y="62" Width="338" Height="103" Sunken="yes"/>
+    <Control Id="Retry" Type="PushButton" X="213" Y="185" Width="66" Height="19" Default="yes" Text="Retry"><Publish Event="EndDialog" Value="Retry" Condition="1"/></Control>
+    <Control Id="Cancel" Type="PushButton" X="286" Y="185" Width="66" Height="19" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" Condition="1"/></Control>
+  </Dialog>
+  <Dialog Id="MsiRMFilesInUse" Width="370" Height="218" Title="Apps using ShortForge" KeepModeless="yes">
+    <Control Id="Message" Type="Text" X="16" Y="14" Width="338" Height="43" Text="These programs are using ShortForge files. Save your work and close them before continuing. Windows may need a restart to finish updating files still in use."/>
+    <Control Id="Applications" Type="ListBox" Property="FileInUseProcess" X="16" Y="64" Width="338" Height="101" Sunken="yes"/>
+    <Control Id="OK" Type="PushButton" X="210" Y="185" Width="70" Height="19" Default="yes" Text="Continue"><Publish Event="EndDialog" Value="Return" Condition="1"/></Control>
+    <Control Id="Cancel" Type="PushButton" X="286" Y="185" Width="66" Height="19" Cancel="yes" Text="Cancel"><Publish Event="EndDialog" Value="Exit" Condition="1"/></Control>
+  </Dialog>
+  <InstallUISequence>
+    <Show Dialog="SfInstall" Sequence="1200" Condition="NOT Installed"/>
+    <Show Dialog="SfMaintain" Sequence="1201" Condition='Installed AND NOT (REMOVE~="ALL") AND NOT REINSTALL'/>
+    <Show Dialog="SfProgress" Sequence="1250" Condition="1"/>
+    <Show Dialog="SfComplete" OnExit="success" Condition='NOT (REMOVE~="ALL")'/>
+  </InstallUISequence>
+</UI>

@@ -252,7 +252,7 @@ def media_thumbnail(path: Path, metadata: dict) -> Path:
     version = hashlib.sha256(
         f"{path.resolve()}:{stat.st_mtime_ns}:{stat.st_size}".encode()
     ).hexdigest()[:24]
-    target = db.DATA_DIR / "editor-thumbnails" / (version + ".jpg")
+    target = db.workspace_dir() / "editor-thumbnails" / (version + ".jpg")
     if target.is_file():
         return target
     target.parent.mkdir(parents=True, exist_ok=True)

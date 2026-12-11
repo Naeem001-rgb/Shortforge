@@ -1,3 +1,5 @@
+import { useContext } from "react";
+import { WorkspaceOwner } from "./account/context";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ENGINE_ORIGIN,
@@ -118,6 +120,8 @@ function storedJob(scope: string): Job | null {
   }
 }
 export function useJob(onComplete?: (job: Job) => void, scope = "workspace") {
+  const owner = useContext(WorkspaceOwner);
+  scope = owner ? owner + ":" + scope : scope;
   const [job, setJob] = useState<Job | null>(() => storedJob(scope));
   const [error, setError] = useState(() => {
     const saved = storedJob(scope);

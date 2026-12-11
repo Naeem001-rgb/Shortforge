@@ -1,0 +1,20 @@
+[Desktop Entry]
+Type=Application
+Name=ShortForge
+Comment=Open your video library and editing studio
+Exec=shortforge %u
+TryExec=shortforge
+Icon=shortforge
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=x-scheme-handler/shortforge;
+StartupNotify=false
+Actions=ChooseLibrary;DefaultLibrary;
+
+[Desktop Action ChooseLibrary]
+Name=Open a previous library…
+Exec=shortforge --choose-library
+
+[Desktop Action DefaultLibrary]
+Name=Open the default library
+Exec=shortforge --default-library

@@ -18,7 +18,7 @@ Concat 0.2.8 has unresolved upstream dependency advisories. ShortForge now requi
 
 ## Setup
 
-Run `./start.sh` on Linux/macOS or `start.bat` on Windows. Normal setup automatically downloads the pinned official Concat 0.2.8 release, checks its SHA-256 checksum, and installs a project-managed runtime when no working installation is found. You do not install Concat separately. The first download requires internet access; later starts reuse the installed runtime and cached archive under `data/runtime/concat/`.
+Run `npm start` from the ShortForge folder. Normal setup automatically downloads the pinned official Concat 0.2.8 release, checks its SHA-256 checksum, and installs a project-managed runtime when no working installation is found. You do not install Concat separately. The first download requires internet access; later starts reuse the installed runtime and cached archive under `data/runtime/concat/`.
 
 Supported download paths:
 

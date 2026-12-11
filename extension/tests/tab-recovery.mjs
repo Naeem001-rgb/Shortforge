@@ -194,7 +194,10 @@ try {
   });
   const state = () =>
     worker.evaluate(
-      async () => (await chrome.storage.local.get("scout")).scout,
+      async () =>
+        (await chrome.storage.local.get("scout:signed-out"))[
+          "scout:signed-out"
+        ],
     );
   const account = await context.newPage();
   await account.goto(sourceUrl);

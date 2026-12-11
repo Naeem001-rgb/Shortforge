@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.Naeem001_rgb.ShortForge</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-ShortForge</project_license>
+  <name>ShortForge</name>
+  <summary>Collect videos, manage your library and edit clips on your desktop</summary>
+  <description><p>Open a private library in your browser and edit saved clips with the included desktop editor. Sign in to sync your library between computers.</p></description>
+  <launchable type="desktop-id">shortforge.desktop</launchable>
+  <provides><binary>shortforge</binary></provides>
+  <categories><category>AudioVideo</category><category>Video</category></categories>
+  <developer id="io.github.naeem001-rgb"><name>ShortForge</name></developer>
+  <url type="homepage">https://github.com/Naeem001-rgb/Shortforge</url>
+  <content_rating type="oars-1.1"/>
+</component>

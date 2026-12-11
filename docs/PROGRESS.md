@@ -2,6 +2,10 @@
 
 Dated milestones for the local, single-user application. Linked validation reports describe checks performed on those dates; see [Testing](TESTING.md) for current commands and limits.
 
+## December 9, 2026 — Direct startup and account libraries
+
+Run `npm start` and sign in from the local dashboard to open Library, Studio and Settings. Scout opens the same address. Account libraries sync through Supabase.
+
 ## November 28, 2026 — Scout Library connection
 
 The installed Chrome extension can open the Library, start a stopped engine and reconnect its private session automatically.

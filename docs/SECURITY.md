@@ -1,25 +1,17 @@
 # ShortForge security
 
-Updated November 2, 2026. ShortForge is a local, single-user application. These protections reduce specific risks; they do not make the computer or third-party software impossible to compromise.
+ShortForge serves its dashboard and editing API on the loopback interface. Start it with `npm start` and visit **http://127.0.0.1:8787**.
 
-The Scout Library button can start the engine and renew the extension’s own session through a user-installed Chrome native messaging host. Only the extension ID for this checkout is allowed. Connection credentials stay in trusted extension storage.
+A signed-in account can use its library, Studio and Settings. The browser uses a random session handle bound to its origin. Temporary dashboard sessions use tab storage. When the user selects **Keep me signed in on this computer**, the browser saves only its opaque handle. The engine stores the rotating provider refresh token encrypted with a key protected by the Linux Secret Service or Windows DPAPI. The encrypted record binds its project, browser handle digest, origin, account and expiration. Restoration requires the matching handle and successful provider validation. Signing out deletes the local record even when the keyring is locked. Recovery sessions and Scout grants issued by the dashboard stay temporary. In device-only mode the owner unlocks the local library with the password configured in the project environment.
 
-## Using the protected workspace
-
-Start with `start.sh` or `start.bat`. The launcher opens a connected dashboard at **http://127.0.0.1:8787**. Normal startup serves the built dashboard rather than a Vite development server.
-
-The launcher opens a private local HTML file, which redirects to the dashboard with a random, one-use code in the URL fragment. The browser command contains only the private file path, so the code is not exposed in process arguments. The code expires after five minutes, is removed from the dashboard URL when consumed, and is never sent as an HTTP URL/query string. The local file is removed after redemption when possible. If the browser cannot open automatically, open the private file link printed by the launcher in your browser’s address bar; do not share the file. Chrome is preferred when available so Scout can connect automatically.
-
-Scout connects automatically when the installed Chrome extension is available in that browser. Otherwise choose **Settings → Connect Scout**. After updating an unpacked extension, reload ShortForge Scout in Chrome's Extensions page once. The extension's existing ID, settings and pending clips are preserved. A moved checkout must be loaded from its new `extension/dist` path.
-
-Each engine restart invalidates previous browser/extension credentials. Use the fresh window opened by the launcher. With Linux automatic startup installed, open **ShortForge** from the application menu or run `./start.sh`; this creates a fresh private connection to the background engine without restarting it or invalidating other clients. The background service does not open a browser at login. An unrelated local app or extension cannot obtain access merely by claiming a localhost origin. Authentication does not protect against malware already controlling your user account or browser.
+The optional Scout extension receives a separate session bound to its extension ID. The dashboard signs it in automatically when available, and **Settings → Connect Scout** retries the connection. The extension stores the handle in trusted Chrome storage. Signing out revokes access for the browser and its linked Scout session.
 
 ## Protections implemented
 
 | Boundary | Protection |
 | --- | --- |
-| Local API | Random bearer credentials, stored as hashes server-side; approved origins; credentials bound to the paired origin; explicit revocation and restart invalidation. Public exceptions are health, connection-code redemption and the Google OAuth callback. |
-| Scout | A one-use grant is issued only for this checkout's real extension ID. External messages must come from an approved top-level dashboard. Chrome storage is restricted to trusted extension contexts; content scripts do not receive connection credentials. |
+| Local API | Approved origins and origin-bound session handles protect private routes. Public account entry points are rate limited. Signed links authorize reads of individual media files. |
+| Scout | A separate origin-bound session is issued for each approved Scout extension ID. External messages must come from an approved top-level dashboard. Chrome storage is restricted to trusted extension contexts; content scripts do not receive connection credentials. |
 | Media URLs | Read-only signatures cover the exact media path and expire within two hours. They are invalid after an engine restart and grant no general API access. Treat these links as private. |
 | Browser | Production scripts are self-hosted with a restrictive CSP. Dashboard embedding is denied. Loading a Studio URL does not launch a native application; normal Library/Studio button clicks still do. |
 | Requests | JSON is capped at 2 MiB. Video multipart requests are capped at 501 MiB, voice-reference requests at 21 MiB, with lower file-content limits. Content-Type parameters cannot raise limits. Stalled body reads time out. |

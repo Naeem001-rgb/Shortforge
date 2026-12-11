@@ -32,7 +32,7 @@ class ConcatRPC:
                 text=True,
                 encoding="utf-8",
                 env=self.env,
-                start_new_session=True,
+                start_new_session=os.name == "posix",
             )
             self.reader = Thread(target=self._read, daemon=True)
             self.reader.start()

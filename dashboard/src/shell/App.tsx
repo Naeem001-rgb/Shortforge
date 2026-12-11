@@ -5,6 +5,7 @@ import {
   Compass,
   FolderOpen,
   Library,
+  LogOut,
   Menu,
   Monitor,
   Moon,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Clip, Health } from "../api";
+import { installation } from "../installation";
 import { api } from "../api";
 import { ImportDialog, LibraryPage } from "../library/Library";
 import { ScoutPage } from "../library/Scout";
@@ -31,7 +33,15 @@ const pages = [
   { id: "scout", label: "Scout", icon: Compass },
   { id: "studio", label: "Studio", icon: Clapperboard },
 ] as const;
-export function App() {
+export function App({
+  account,
+  onSignOut,
+}: {
+  account?: { id: string; email: string };
+  onSignOut?: () => Promise<void>;
+}) {
+  const { installed } = installation();
+  const [signingOut, setSigningOut] = useState(false);
   const [mobile, setMobile] = useState(
     () => matchMedia("(max-width: 820px)").matches,
   );
@@ -42,6 +52,8 @@ export function App() {
     return () => query.removeEventListener("change", change);
   }, []);
   const [page, setPage] = useState<Page>(() => {
+    if (new URLSearchParams(location.search).get("view") === "library")
+      return "library";
     if (new URLSearchParams(location.search).get("settings") === "youtube")
       return "settings";
     if (new URLSearchParams(location.search).has("studio")) return "studio";
@@ -116,6 +128,7 @@ export function App() {
     setDetail(null);
     setMenu(false);
     const url = new URL(location.href);
+    url.searchParams.delete("view");
     url.searchParams.set("studio", id || "new");
     url.searchParams.delete("settings");
     url.hash = "";
@@ -232,6 +245,7 @@ export function App() {
       return;
     }
     const url = new URL(location.href);
+    url.searchParams.delete("view");
     url.searchParams.delete("studio");
     url.searchParams.delete("settings");
     history.replaceState(null, "", url);
@@ -318,6 +332,25 @@ export function App() {
             <Settings2 size={16} aria-hidden="true" />
             <span>Settings</span>
           </button>
+          {onSignOut && (
+            <button
+              type="button"
+              className="nav-item"
+              disabled={signingOut}
+              onClick={async () => {
+                setSigningOut(true);
+                try {
+                  await onSignOut();
+                } catch (cause) {
+                  setError((cause as Error).message);
+                  setSigningOut(false);
+                }
+              }}
+            >
+              <LogOut size={16} aria-hidden="true" />
+              <span>{signingOut ? "Signing out…" : "Sign out"}</span>
+            </button>
+          )}
         </div>
       </aside>
       <div className="app-body" inert={mobile && menu}>
@@ -351,7 +384,9 @@ export function App() {
               title={
                 health
                   ? "Local engine is connected"
-                  : "Start the engine using ./start.sh"
+                  : installed
+                    ? "Open the ShortForge desktop app"
+                    : "Start the engine using npm start"
               }
             >
               <span />
@@ -384,13 +419,13 @@ export function App() {
               className="topbar-profile"
               onClick={() => navigate("settings")}
               aria-label="Personal workspace settings"
-              title="Personal workspace settings"
+              title={account?.email || "Personal workspace settings"}
             >
               <span className="profile-avatar" aria-hidden="true">
-                S
+                {account?.email[0].toUpperCase() || "S"}
               </span>
               <span className="topbar-profile-label">
-                Your workspace<small>Local creator</small>
+                Your workspace<small>{account?.email || "Local creator"}</small>
               </span>
               <ChevronRight size={14} aria-hidden="true" />
             </button>
@@ -399,12 +434,24 @@ export function App() {
         <main id="main-content" className={`main-content page-${page}`}>
           {error && (
             <Notice>
-              The engine isn’t responding. Start ShortForge with{" "}
-              <code>./start.sh</code>, then{" "}
+              {installed && (!account || (healthChecked && !health)) ? (
+                <>
+                  The desktop app is unavailable.{" "}
+                  <a href="shortforge://library">Open ShortForge</a> or choose
+                  ShortForge in Applications.
+                </>
+              ) : account ? (
+                error
+              ) : (
+                <>
+                  The engine isn’t responding. Start ShortForge with{" "}
+                  <code>npm start</code>, then
+                </>
+              )}{" "}
               <button className="text-button" onClick={refresh}>
-                try again
+                {account || installed ? "Try again" : "try again"}
               </button>
-              .
+              {!account && !installed && "."}
             </Notice>
           )}
           {page === "library" && (

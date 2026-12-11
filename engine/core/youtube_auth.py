@@ -370,7 +370,7 @@ class OAuthAppearance(BaseModel):
 
 def _settings_return(origin: str | None) -> str:
     if origin and security.allowed_origin(origin):
-        path = "/dashboard/index.html" if origin == security.scout_origin() else "/"
+        path = "/dashboard/index.html" if origin in security.scout_origins() else "/"
         return origin + path + "?settings=youtube"
     return "/?settings=youtube"
 
@@ -385,7 +385,11 @@ def start(request: Request, body: OAuthAppearance | None = None):
                 409, "Configure your Google Desktop app in Settings first."
             )
         redirect_uri = _redirect_uri()
-        state = secrets.token_urlsafe(32)
+        from .accounts import subject
+
+        state = (subject.get() + "." if subject.get() else "") + secrets.token_urlsafe(
+            32
+        )
         verifier = secrets.token_urlsafe(64)
         challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -412,7 +416,8 @@ def start(request: Request, body: OAuthAppearance | None = None):
                     _fingerprint(credentials),
                     time.time() + STATE_LIFETIME,
                     _settings_return(
-                        request.headers.get("origin") or request.state.client["origin"]
+                        request.headers.get("origin")
+                        or request.state.account_client["origin"]
                     ),
                     body.theme if body else "system",
                 ),

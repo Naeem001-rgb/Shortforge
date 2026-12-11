@@ -1,0 +1,53 @@
+{
+  "version": "0.2.0",
+  "release": 1,
+  "ffmpeg": {
+    "version": "8.1.3",
+    "release": "autobuild-2026-11-30-12-45",
+    "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+    "sha256": "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
+    "bytes": 62407624
+  },
+  "sources": {
+    "concat-source.tar.gz": {
+      "url": "https://codeload.github.com/jub0t/Concat/tar.gz/1d04d1472a3f986fe1ed592e618c25b687f0dbfb",
+      "sha256": "86be98ac392ed221bd28f28cbcbf84f5bd3ca05f07094794560f037ea26cf922"
+    },
+    "ffmpeg-source.tar.gz": {
+      "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/945159fc5b",
+      "sha256": "4424f394c4601d54f20978086a4c7e9f908af3e9ef9639f10a6933cc00cfaaa9"
+    },
+    "ffmpeg-build-scripts.tar.gz": {
+      "url": "https://codeload.github.com/FFmpeg-Builds/FFmpeg-Builds/tar.gz/c749f2e6531ef8ff4b83c5babe7af739d5243aa6",
+      "sha256": "ab069bc6e1e6929c1693620ce5c1d183994b3695ddfecb2709af214833486f17"
+    },
+    "concat-ffmpeg-source.tar.gz": {
+      "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/29e619e767",
+      "sha256": "b30e29dfbf6a0a3de105f03bd9a6921be6f898e9a3ce1964eded4dc8ca4f6e8b"
+    },
+    "concat-ffmpeg-build-scripts.tar.gz": {
+      "url": "https://codeload.github.com/FFmpeg-Builds/FFmpeg-Builds/tar.gz/6c9aec5fc9a72ec3abedd1fa84db141fa18cf52b",
+      "sha256": "81da4f7c878dc0f60e6b8d0049a112e32178e20f025d468fe4e99e77b2dfe0ec"
+    },
+    "x264-source.tar.gz": {
+      "url": "https://codeload.github.com/mirror/x264/tar.gz/0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee",
+      "sha256": "d0967a1348c85dfde363bb52610403be898171493100561efa0dd05d5fd1ae50"
+    },
+    "ffmpeg-x265-source.tar.gz": {
+      "url": "https://codeload.github.com/Multicorewareinc/x265/tar.gz/217c4f9b88a06513afb7ea44d55b832d6618f80c",
+      "sha256": "2a1891ecaf5e09b1019d8637b9baa763a64a6879a9dea27ed1d56be9931f2e73"
+    },
+    "concat-x265-source.tar.gz": {
+      "url": "https://codeload.github.com/Multicorewareinc/x265/tar.gz/020d7054dbecfd3be8e62efe33ff8a305d41856e",
+      "sha256": "ade2fd082d1a3d7adf89bb38eb54a5cbf6aad6c1c7ed130c89c7bf2cd626484d"
+    },
+    "ffmpeg-vpx-source.tar.gz": {
+      "url": "https://codeload.github.com/webmproject/libvpx/tar.gz/7e000a41a7727d5b9477dbbe5727431560d6a16c",
+      "sha256": "a70d5a4bbbd0e08761b177ecd0b012a67e130002e100533a8173f1213c6432db"
+    },
+    "concat-vpx-source.tar.gz": {
+      "url": "https://codeload.github.com/webmproject/libvpx/tar.gz/5e680f30801d03c21078f8c4b772464752516211",
+      "sha256": "6fef3305b6759a6271e03a6c9441c47a194faee8b0ff279cdd0474dc006dfe10"
+    }
+  }
+}

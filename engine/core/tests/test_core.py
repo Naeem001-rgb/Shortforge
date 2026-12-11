@@ -782,9 +782,9 @@ def test_engine_restart_turns_abandoned_download_into_retryable_failure(
     old = db.new_job("download", clip["id"])
     db.update_job(old["id"], status="running", progress=35)
     with TestClient(app, base_url="http://localhost") as restarted:
-        restarted.headers["Authorization"] = (
-            "Bearer " + security.local_client()["token"]
-        )
+        from engine.core.tests.conftest import unlock_local
+
+        restarted.headers.update(unlock_local(restarted))
         failed = restarted.get(f"/api/jobs/{old['id']}").json()
         assert failed["status"] == "failed" and "restarted" in failed["error"]
         monkeypatch.setattr(media, "tool_available", lambda name: True)

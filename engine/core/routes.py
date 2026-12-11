@@ -7,7 +7,9 @@ import mimetypes
 from pathlib import Path
 import shutil
 import subprocess
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
+
+from . import accounts, cloud_library
 
 from fastapi import (
     APIRouter,
@@ -130,11 +132,15 @@ def enrich_clips(clip_ids: list[str], *, strict: bool = False):
 
 
 @router.get("/health")
-def health():
+def health(request: Request):
     return {
+        "application": "shortforge",
         "status": "ok",
         "version": "0.2.0",
-        "runtime": runtime.status(),
+        "runtime": runtime.status(
+            request.headers.get("X-ShortForge-Desktop-Challenge"),
+            request.scope.get("server"),
+        ),
         "tools": {
             "ffmpeg": bool(media.find_ffmpeg()),
             "yt_dlp": media.tool_available("yt_dlp"),
@@ -153,6 +159,7 @@ def list_clips(
     workflow_status: str | None = None,
     sort: str = "date",
 ):
+    cloud_library.sync()
     orders = {
         "date": "created_at DESC",
         "created_at": "created_at DESC",
@@ -238,7 +245,9 @@ def import_clips(batch: ClipBatch, background_tasks: BackgroundTasks):
             instagram = video_id.startswith("ig:")
             clip = {
                 **item.model_dump(),
-                "id": str(uuid4()),
+                "id": str(
+                    uuid5(NAMESPACE_URL, url) if accounts.subject.get() else uuid4()
+                ),
                 "video_id": video_id,
                 "url": url,
                 "title": item.title
@@ -270,6 +279,7 @@ def import_clips(batch: ClipBatch, background_tasks: BackgroundTasks):
                     "SELECT * FROM clips WHERE video_id = ?", (video_id,)
                 ).fetchone()
                 output.append(dict(existing))
+    cloud_library.sync()
     if created and db.get_settings().get("youtube_api_key"):
         background_tasks.add_task(enrich_clips, created)
     return {"clips": [public_clip(clip) for clip in output], "added": len(created)}
@@ -282,6 +292,13 @@ async def preview_clip(clip_id: str):
         media_type="image/jpeg",
         headers={"Cache-Control": "private, max-age=86400"},
     )
+
+
+@router.post("/clips/{clip_id}/source-link")
+def source_link(clip_id: str):
+    db.get_clip(clip_id)
+    asset, _ = media.get_source(clip_id)
+    return {"url": asset["url"]}
 
 
 @router.get("/clips/{clip_id}")
@@ -327,12 +344,14 @@ def patch_clip(clip_id: str, patch: ClipPatch):
                 f"UPDATE clips SET {','.join(f'{key}=?' for key in fields)} WHERE id=?",
                 (*fields.values(), clip_id),
             )
+    cloud_library.sync()
     return public_clip(db.get_clip(clip_id))
 
 
 @router.delete("/clips/{clip_id}")
 def delete_clip(clip_id: str):
     db.delete_clip(clip_id)
+    cloud_library.sync()
     return {"ok": True}
 
 
@@ -349,6 +368,7 @@ def delete_clips(body: ClipDeleteInput):
             missing.append(clip_id)
         else:
             deleted.append(clip_id)
+    cloud_library.sync()
     return {"deleted": deleted, "missing": missing}
 
 
@@ -378,7 +398,7 @@ def upload(file: UploadFile = File(...), title: str = Form("")):
         file.file.close()
         raise HTTPException(422, "Use a video title under 1,000 characters.")
     clip_id = str(uuid4())
-    path = db.DATA_DIR / "uploads" / clip_id / f"source{suffix}"
+    path = db.workspace_dir() / "uploads" / clip_id / f"source{suffix}"
     original_path = path
     path.parent.mkdir(parents=True, exist_ok=True)
     total = 0
@@ -391,6 +411,8 @@ def upload(file: UploadFile = File(...), title: str = Form("")):
                         "The file contents do not match a supported video. Export a real video from your camera or editor and try again.",
                     )
                 total += len(chunk)
+                if accounts.subject.get() and total > cloud_library.MAX_SOURCE:
+                    raise HTTPException(413, "Synced footage must be 50 MiB or less.")
                 if total > MAX_UPLOAD:
                     raise HTTPException(413, "Choose a video smaller than 500 MB.")
                 destination.write(chunk)
@@ -418,7 +440,7 @@ def upload(file: UploadFile = File(...), title: str = Form("")):
             "id": str(uuid4()),
             "clip_id": clip_id,
             "kind": "source",
-            "path": str(db.resolve_data_path(path).relative_to(db.DATA_DIR)),
+            "path": str(db.resolve_data_path(path).relative_to(db.workspace_dir())),
             "created_at": db.now(),
         }
         with db.connect() as conn:
@@ -439,9 +461,9 @@ def upload(file: UploadFile = File(...), title: str = Form("")):
                 "INSERT INTO assets (id,clip_id,kind,path,created_at) VALUES (:id,:clip_id,:kind,:path,:created_at)",
                 asset,
             )
+            cloud_library.queue_source(conn, clip_id, path)
         if original_path != path:
             original_path.unlink(missing_ok=True)
-        return clip_detail(clip_id)
     except BaseException:
         original_path.unlink(missing_ok=True)
         path.unlink(missing_ok=True)
@@ -452,6 +474,8 @@ def upload(file: UploadFile = File(...), title: str = Form("")):
         raise
     finally:
         file.file.close()
+    cloud_library.sync()
+    return clip_detail(clip_id)
 
 
 @router.post("/clips/{clip_id}/enrich")

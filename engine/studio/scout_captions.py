@@ -684,11 +684,13 @@ def run_worker(config: dict, directory: Path, cancel: Event, progress=None) -> d
     process = subprocess.Popen(
         worker_command(
             [sys.executable, "-m", "engine.studio.scout_captions", str(config_path)],
-            reads=[db.DATA_DIR / "models"] if (db.DATA_DIR / "models").is_dir() else [],
+            reads=[db.workspace_dir() / "models"]
+            if (db.workspace_dir() / "models").is_dir()
+            else [],
             writes=[directory],
             network=True,
         ),
-        env={**clean_environment(), "SHORTFORGE_DATA_DIR": str(db.DATA_DIR)},
+        env={**clean_environment(), "SHORTFORGE_DATA_DIR": str(db.workspace_dir())},
         cwd=Path(__file__).resolve().parents[2],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
