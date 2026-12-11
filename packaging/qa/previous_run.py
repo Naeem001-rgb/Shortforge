@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import subprocess
 import urllib.parse
 import urllib.request
 
@@ -67,7 +68,55 @@ def baseline():
     return None
 
 
+def reusable_windows_build():
+    """A test-only correction can exercise the exact MSI which just ran."""
+    sha = os.getenv("PREVIOUS_SHA", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", sha) or sha == "0" * 40:
+        return None
+    changes = subprocess.run(
+        ["git", "diff", "--name-only", sha, "HEAD"], capture_output=True, text=True
+    )
+    files = set(changes.stdout.splitlines())
+    allowed = {
+        ".github/workflows/native-installers.yml",
+        "packaging/qa/previous_run.py",
+        "packaging/windows/check_runtime.py",
+        "packaging/windows/standard_buyer.py",
+        "packaging/windows/standard_user.ps1",
+        "packaging/windows/acceptance.ps1",
+    }
+    if (
+        changes.returncode
+        or not files
+        or not files <= allowed
+        or not any(f.startswith("packaging/windows/") for f in files)
+    ):
+        return None
+    runs = result(
+        "workflows/native-installers.yml/runs",
+        {
+            "head_sha": sha,
+            "branch": os.environ["GITHUB_REF_NAME"],
+            "event": "push",
+            "per_page": 5,
+        },
+    )["workflow_runs"]
+    for run in runs:
+        if run["head_repository"]["full_name"] == os.environ["GITHUB_REPOSITORY"]:
+            artifacts = result(f"runs/{run['id']}/artifacts")["artifacts"]
+            if any(
+                a["name"] == "qa-only-r2-windows-x64" and not a["expired"]
+                for a in artifacts
+            ):
+                return run["id"]
+    return None
+
+
 if __name__ == "__main__":
+    previous_build = reusable_windows_build()
+    if previous_build:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            print("windows_build=" + str(previous_build), file=f)
     match = baseline()
     if match:
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:

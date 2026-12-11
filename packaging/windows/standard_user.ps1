@@ -50,7 +50,7 @@ function Stop-SyntheticProcesses([string]$sid,[string]$accountName) {
 try {
     $plain='aQ9!'+[guid]::NewGuid().ToString('N')
     $secret=ConvertTo-SecureString $plain -AsPlainText -Force
-    $created=New-LocalUser -Name $name -Password $secret -AccountExpires ((Get-Date).AddHours(2)) -Description "Temporary ShortForge acceptance $nonce"
+    $created=New-LocalUser -Name $name -Password $secret -AccountExpires ((Get-Date).AddHours(2)) -Description "SF QA $nonce"
     $userId=$created.SID
     $account="$env:COMPUTERNAME\$name"
     # An ordinary Users membership gives this fresh account its normal local rights.
