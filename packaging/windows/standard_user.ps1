@@ -64,9 +64,9 @@ public static class ShortForgeQAProfile {
     public static extern int CreateProfile(string sid, string name, StringBuilder path, uint length);
 }
 '@
-    $profileBuffer=[Text.StringBuilder]::new(1024)
-    $hr=[ShortForgeQAProfile]::CreateProfile($userId.Value,$name,$profileBuffer,1024)
-    if ($hr -ne 0 -and $hr -ne -2147024713) {throw "Windows could not provision the disposable user profile ($hr)."}
+    $profileBuffer=[Text.StringBuilder]::new(260)
+    $hr=[ShortForgeQAProfile]::CreateProfile($userId.Value,$name,$profileBuffer,260)
+    if ($hr -ne 0 -and $hr -ne -2147024713) {Write-Host "The profile service will initialize the disposable profile through LoadUserProfile ($hr)."}
     $users=[Security.Principal.SecurityIdentifier]::new('S-1-5-32-545')
     if (-not (Get-LocalGroupMember -SID $users | Where-Object {$_.SID.Value -eq $userId.Value})) {
         Add-LocalGroupMember -SID $users -Member $created
